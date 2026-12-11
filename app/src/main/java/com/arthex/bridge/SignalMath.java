@@ -22,19 +22,24 @@ final class SignalMath {
  }
  // Daily bars must be prior completed sessions; intraday bars must be closed, sorted and same session.
  static Setup setup(List<Bar> daily,List<Bar> intra,double spot,String side){
-   if(daily.size()<50||intra.size()<6||!Double.isFinite(spot)||spot<=0||(!"CE".equals(side)&&!"PE".equals(side)))return null;
+   if(daily.size()<50||intra.size()<7||!Double.isFinite(spot)||spot<=0||(!"CE".equals(side)&&!"PE".equals(side)))return null;
    double e=ema(daily,20),e50=ema(daily,50),r=rsi(daily,14),a=atr(daily,14),v=vwap(intra);
    if(!Double.isFinite(a)||a<=0)return null;
-   int n=intra.size();double hi=0,lo=Double.POSITIVE_INFINITY,vol=0;for(int j=n-6;j<n-1;j++){Bar x=intra.get(j);hi=Math.max(hi,x.h);lo=Math.min(lo,x.l);vol+=x.v;}
-   Bar last=intra.get(n-1);boolean ce="CE".equals(side);double trigger=ce?hi:lo,invalid=ce?lo:hi;
+   int n=intra.size();double hi=0,lo=Double.POSITIVE_INFINITY,vol=0;
+   // Establish the range from five completed candles before the breakout/retest pair.
+   for(int j=n-7;j<n-2;j++){Bar x=intra.get(j);hi=Math.max(hi,x.h);lo=Math.min(lo,x.l);vol+=x.v;}
+   Bar breakout=intra.get(n-2),last=intra.get(n-1);boolean ce="CE".equals(side);double trigger=ce?hi:lo,invalid=ce?lo:hi;
    double ex=(ce?spot-trigger:trigger-spot)/a,vr=vol>0?last.v/(vol/5):Double.NaN;
    boolean trend=ce?e>e50:e<e50;boolean rsiOk=ce?r>=50&&r<=75:r<=50&&r>=25;
-   boolean vwapOk=Double.isFinite(v)&&(ce?spot>=v:spot<=v);
-   boolean volume=Double.isFinite(vr)&&vr>=1.2;
+   boolean vwapOk=Double.isFinite(v)&&(ce?spot>=v:spot<=v);boolean volume=Double.isFinite(vr)&&vr>=1.2;
+   boolean previousBreak=ce?breakout.c>trigger:breakout.c<trigger;
    boolean broke=ce?last.c>trigger&&spot>trigger:last.c<trigger&&spot<trigger;
+   boolean pullback=previousBreak&&(ce?last.l<=trigger+a*.20&&last.l>=trigger-a*.35&&last.c>trigger&&last.c>=last.o:last.h>=trigger-a*.20&&last.h<=trigger+a*.35&&last.c<trigger&&last.c<=last.o);
+   boolean falseBreak=previousBreak&&!pullback&&(ce?last.c<=trigger:last.c>=trigger);
    boolean near=ex>=-0.25&&ex<=0.35;
-   int pts=(trend?25:0)+(rsiOk?15:0)+(vwapOk?15:0)+(volume?20:0)+(near?15:0)+(broke?10:0);
-   String state=ex>0.35?"EXTENDED":!trend||!rsiOk||!near?"WEAK":broke?"BREAKOUT OBSERVED":"NEAR TRIGGER";
+   int pts=(trend?25:0)+(rsiOk?15:0)+(vwapOk?15:0)+(volume?20:0)+(near?15:0)+((broke||pullback)?10:0)-(falseBreak?20:0);
+   pts=Math.max(0,Math.min(100,pts));
+   String state=falseBreak?"FALSE BREAKOUT REJECTED":ex>0.35?"EXTENDED":!trend||!rsiOk||!near?"WEAK":pullback?"PULLBACK CONFIRMED":broke?"BREAKOUT OBSERVED":"NEAR TRIGGER";
    return new Setup(side,state,trigger,invalid,e,e50,r,a,v,ex,vr,pts);
  }
 }

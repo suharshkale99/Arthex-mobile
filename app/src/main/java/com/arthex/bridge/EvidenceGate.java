@@ -28,7 +28,8 @@ final class EvidenceGate {
      if(!session.optBoolean("broker_session_open")||now-session.optLong("checked_at")>60000)reasons.put("Broker session closed or stale");
      long underlying=0;try{underlying=Research.parseTime(row.getString("timestamp"));}catch(Exception ignored){}
      if(!SignalMath.fresh(underlying,now,60000))reasons.put("Underlying quote stale");
-     if(row.optInt("technical_score")<70||!"BREAKOUT OBSERVED".equals(row.optString("setup")))reasons.put("Breakout trigger not confirmed");
+     if(row.optInt("technical_score")<70||!("BREAKOUT OBSERVED".equals(row.optString("setup"))||"PULLBACK CONFIRMED".equals(row.optString("setup"))))reasons.put("Breakout/pullback trigger not confirmed");
+     if("FALSE BREAKOUT REJECTED".equals(row.optString("setup")))reasons.put("False breakout rejected by completed candle close");
      double spot=row.optDouble("last"),trigger=row.optDouble("trigger"),invalid=row.optDouble("invalidation");
      String side=row.optString("side");
      if(!Double.isFinite(spot)||!Double.isFinite(trigger)||!Double.isFinite(invalid)||!(("CE".equals(side)&&spot>trigger&&trigger>invalid)||("PE".equals(side)&&spot<trigger&&trigger<invalid)))reasons.put("Underlying structure invalid or conditional");

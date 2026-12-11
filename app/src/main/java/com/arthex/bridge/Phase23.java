@@ -10,9 +10,10 @@ final class Phase23{
   double sup=Double.POSITIVE_INFINITY,res=Double.NEGATIVE_INFINITY,hi=Double.NEGATIVE_INFINITY,lo=Double.POSITIVE_INFINITY;int fromBar=Math.max(0,daily.size()-30);
   for(int i=fromBar;i<daily.size();i++){SignalMath.Bar b=daily.get(i);hi=Math.max(hi,b.h);lo=Math.min(lo,b.l);if(i<2||i+2>=daily.size())continue;boolean pivotL=true,pivotH=true;for(int j=i-2;j<=i+2;j++)if(j!=i){if(daily.get(j).l<b.l)pivotL=false;if(daily.get(j).h>b.h)pivotH=false;}if(pivotL&&b.l<=spot)sup=Math.max(sup,b.l);if(pivotH&&b.h>=spot)res=Math.min(res,b.h);}
   if(!Double.isFinite(sup))sup=lo;if(!Double.isFinite(res))res=hi;double range=hi-lo;if(!(range>0))throw new java.io.IOException("Fibonacci range unavailable");
+  double dailyAtr=SignalMath.atr(daily,14),zone=Math.max(dailyAtr*.20,spot*.001);
   return new JSONObject().put("timeframes",frames).put("side",call?"CE":"PE").put("score",score).put("aligned",aligned).put("breakout_timeframes",breaks)
    .put("verdict",aligned&&score>=70&&breaks>=2?"MULTI_TIMEFRAME_CONFIRMATION":"NO_MULTI_TIMEFRAME_CONFIRMATION")
-   .put("trigger",best.trigger).put("invalidation",best.invalidation).put("support",sup).put("resistance",res)
+   .put("trigger",best.trigger).put("invalidation",best.invalidation).put("support",sup).put("resistance",res).put("support_zone_low",sup-zone).put("support_zone_high",sup+zone).put("resistance_zone_low",res-zone).put("resistance_zone_high",res+zone)
    .put("fib_382",hi-range*.382).put("fib_50",hi-range*.5).put("fib_618",hi-range*.618).put("macd_histogram",SignalMath.macdHistogram(daily));
  }
  static JSONObject pack(SignalMath.Setup s)throws Exception{return new JSONObject().put("score",s.points).put("setup",s.state).put("trigger",s.trigger).put("invalidation",s.invalidation).put("ema20",s.ema20).put("ema50",s.ema50).put("rsi",s.rsi).put("atr",s.atr).put("vwap",s.vwap).put("volume_ratio",s.volumeRatio);}
