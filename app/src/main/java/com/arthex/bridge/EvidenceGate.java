@@ -26,7 +26,7 @@ final class EvidenceGate {
      row.put("recent_news_count",articles.length()).put("news_evidence",articles).put("sentiment",ContextMath.sentiment(pos,neg)).put("positive_flags",pos).put("negative_flags",neg);
      JSONArray reasons=new JSONArray();JSONObject o=row.optJSONObject("option");
      if(!session.optBoolean("broker_session_open")||now-session.optLong("checked_at")>60000)reasons.put("Broker session closed or stale");
-     long underlying=0;try{underlying=OffsetDateTime.parse(row.getString("timestamp")).toInstant().toEpochMilli();}catch(Exception ignored){}
+     long underlying=0;try{underlying=Research.parseTime(row.getString("timestamp"));}catch(Exception ignored){}
      if(!SignalMath.fresh(underlying,now,60000))reasons.put("Underlying quote stale");
      if(row.optInt("technical_score")<70||!"BREAKOUT OBSERVED".equals(row.optString("setup")))reasons.put("Breakout trigger not confirmed");
      double spot=row.optDouble("last"),trigger=row.optDouble("trigger"),invalid=row.optDouble("invalidation");
@@ -34,7 +34,7 @@ final class EvidenceGate {
      if(!Double.isFinite(spot)||!Double.isFinite(trigger)||!Double.isFinite(invalid)||!(("CE".equals(side)&&spot>trigger&&trigger>invalid)||("PE".equals(side)&&spot<trigger&&trigger<invalid)))reasons.put("Underlying structure invalid or conditional");
      if(o==null)reasons.put("No screened option");
      else{
-       long ts=0;try{ts=OffsetDateTime.parse(o.getString("quote_timestamp")).toInstant().toEpochMilli();}catch(Exception ignored){}
+       long ts=0;try{ts=Research.parseTime(o.getString("quote_timestamp"));}catch(Exception ignored){}
        double bid=o.optDouble("bid"),ask=o.optDouble("ask"),stop=o.optDouble("stop_scenario"),spread=SignalMath.spread(bid,ask);
        int lot=o.optInt("lot");
        if(!SignalMath.fresh(ts,now,60000))reasons.put("Option quote stale");
@@ -45,7 +45,7 @@ final class EvidenceGate {
      }
      if(articles.length()==0)reasons.put("No recent matched news evidence");
      if(("CE".equals(side)&&neg>0)||("PE".equals(side)&&pos>0))reasons.put("Conflicting headline flag; needs review");
-     if(row.optString("key").startsWith("NSE_EQ|")){if(!row.has("financials"))reasons.put("Fundamental data missing");if(!row.has("corporate_events"))reasons.put("Corporate action check missing");else if(row.getJSONArray("corporate_events").length()>0)reasons.put("Recent/upcoming corporate action needs review");}
+     if(row.optString("key").startsWith("NSE_EQ|")){if(row.optJSONObject("financials")==null||row.optJSONObject("financials").length()==0)reasons.put("Fundamental data missing");if(!row.has("corporate_events"))reasons.put("Corporate action check missing");else if(row.getJSONArray("corporate_events").length()>0)reasons.put("Recent/upcoming corporate action needs review");}
      reasons.put("Primary NSE calendar, restrictions, catalyst/fundamental and independent source checks not verified");
      row.put("validation_reasons",reasons).put("validation","WATCH ONLY");
    }
