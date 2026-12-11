@@ -17,7 +17,6 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ARTHEX_KEYSTORE_B64 }}
           PASSWORD: ${{ secrets.ARTHEX_KEYSTORE_PASSWORD }}
-          GH_TOKEN: ${{ github.token }}
         run: |
           if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
             echo "::error::Signing secrets are required; refusing to publish."
@@ -44,6 +43,7 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ARTHEX_KEYSTORE_B64 }}
           PASSWORD: ${{ secrets.ARTHEX_KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           umask 077
