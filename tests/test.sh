@@ -2,5 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 tmp=$(mktemp -d);trap 'rm -rf "$tmp"' EXIT
-javac -d "$tmp" app/src/main/java/com/arthex/bridge/Routes.java tests/RoutesTest.java
+javac -d "$tmp" app/src/main/java/com/arthex/bridge/Routes.java tests/RoutesTest.java app/src/main/java/com/arthex/bridge/UpdatePolicy.java tests/UpdatePolicyTest.java
 java -cp "$tmp" com.arthex.bridge.RoutesTest
+
+java -cp "$tmp" com.arthex.bridge.UpdatePolicyTest

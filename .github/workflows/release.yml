@@ -1,0 +1,81 @@
+name: Signed ARTHEX release
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+concurrency:
+  group: arthex-signed-release
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check signing configuration
+        id: config
+        env:
+          KEYSTORE: ${{ secrets.ARTHEX_KEYSTORE_B64 }}
+          PASSWORD: ${{ secrets.ARTHEX_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signing not configured. No signed release will be published."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.ready == 'true'
+      - uses: actions/setup-java@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        if: steps.config.outputs.ready == 'true'
+        with:
+          packages: 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          gradle-version: '8.9'
+      - name: Build, sign and verify
+        if: steps.config.outputs.ready == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ARTHEX_KEYSTORE_B64 }}
+          PASSWORD: ${{ secrets.ARTHEX_KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          umask 077
+          K="$RUNNER_TEMP/arthex-release.p12"
+          trap 'rm -f "$K"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$K"
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          bash tests/test.sh
+          gradle --no-daemon :app:assembleRelease
+          B="$ANDROID_HOME/build-tools/35.0.0"
+          "$B/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          mkdir -p release
+          "$B/apksigner" sign --ks "$K" --ks-key-alias arthex --ks-pass env:PASSWORD --key-pass env:PASSWORD --out release/signed.apk "$RUNNER_TEMP/aligned.apk"
+          "$B/apksigner" verify --verbose release/signed.apk
+          "$B/aapt" dump badging release/signed.apk > release/package.txt
+          CODE=$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" release/package.txt)
+          VERSION=$(sed -n "s/^package:.*versionName='\([0-9.]*\)'.*/\1/p" release/package.txt)
+          test -n "$CODE" && test -n "$VERSION"
+          mv release/signed.apk "release/arthex-$CODE.apk"
+          printf '%s\n' "$VERSION" > release/version.txt
+          printf '%s\n' "$CODE" > release/code.txt
+      - name: Publish signed release
+        if: steps.config.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          VERSION=$(cat release/version.txt)
+          CODE=$(cat release/code.txt)
+          TAG="v$VERSION"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release already exists; bump versionName and versionCode for a new release."
+          else
+            gh release create "$TAG" "release/arthex-$CODE.apk" --target "$GITHUB_SHA" --title "ARTHEX $VERSION" --generate-notes --latest
+          fi
