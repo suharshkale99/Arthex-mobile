@@ -2,7 +2,7 @@ name: Build Android debug APK
 on:
   workflow_dispatch:
   push:
-    branches: [main, 'feature/v0.3.0-intelligence']
+    branches: [main, 'feature/v0.3.0-intelligence', 'release/v0.3.0-final']
 permissions:
   contents: read
 jobs:

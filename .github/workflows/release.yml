@@ -57,6 +57,13 @@ jobs:
           mkdir -p release
           "$B/apksigner" sign --ks "$K" --ks-key-alias arthex --ks-pass env:PASSWORD --key-pass env:PASSWORD --out release/signed.apk "$RUNNER_TEMP/aligned.apk"
           "$B/apksigner" verify --verbose release/signed.apk
+          curl --fail --location --silent --show-error "https://github.com/suharshkale99/Arthex-mobile/releases/download/v0.2.2/arthex-4.apk" -o "$RUNNER_TEMP/installed-baseline.apk"
+          "$B/apksigner" verify --print-certs "$RUNNER_TEMP/installed-baseline.apk" > "$RUNNER_TEMP/baseline-cert.txt"
+          "$B/apksigner" verify --print-certs release/signed.apk > "$RUNNER_TEMP/new-cert.txt"
+          OLD_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/baseline-cert.txt" | head -n1)
+          NEW_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/new-cert.txt" | head -n1)
+          test -n "$OLD_CERT" && test "$OLD_CERT" = "$NEW_CERT"
+          echo "Verified signing certificate matches installed v0.2.2."
           "$B/aapt" dump badging release/signed.apk > release/package.txt
           CODE=$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" release/package.txt)
           VERSION=$(sed -n "s/^package:.*versionName='\([0-9.]*\)'.*/\1/p" release/package.txt)
