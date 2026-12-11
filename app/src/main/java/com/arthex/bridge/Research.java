@@ -34,7 +34,8 @@ final class Research {
    }finally{c.disconnect();}
    if(u.isEmpty())throw new IOException("No active option underlyings found");return u;
  }
- static long quoteTime(JSONObject q){try{return OffsetDateTime.parse(q.getString("timestamp")).toInstant().toEpochMilli();}catch(Exception e){return 0;}}
+ static long quoteTime(JSONObject q){return parseTime(q.optString("timestamp"));}
+ static long parseTime(String value){try{if(value.matches("[0-9]{13}"))return Long.parseLong(value);return OffsetDateTime.parse(value).toInstant().toEpochMilli();}catch(Exception e){return 0;}}
  static JSONObject run(Vault v,Progress p)throws Exception{return run(v,p,false);}
  static JSONObject run(Vault v,Progress p,boolean full)throws Exception{
    p.update("Discovering active F&O instruments");Map<String,String> u=universe();List<String> keys=new ArrayList<>(u.keySet());List<JSONObject> rows=new ArrayList<>();Upstox api=new Upstox(v);
