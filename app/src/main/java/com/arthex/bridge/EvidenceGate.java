@@ -1,0 +1,50 @@
+package com.arthex.bridge;
+import java.time.*;
+import java.util.*;
+import org.json.*;
+/** Independent second pass over evidence; never approves trades in this research build. */
+final class EvidenceGate {
+ static boolean regularSession(long now,long start,long end){return start>0&&end>start&&now>=start&&now<end&&Instant.ofEpochMilli(now).atZone(Upstox.IST).toLocalTime().isBefore(LocalTime.of(15,0));}
+ static JSONObject session(Upstox api)throws Exception{
+   JSONObject status=(JSONObject)Intelligence.payload(api,"market_status",Collections.emptyMap());
+   LocalDate date=LocalDate.now(Upstox.IST);
+   JSONArray timings=(JSONArray)Intelligence.payload(api,"market_timings",Collections.singletonMap("date",date.toString()));
+   long now=System.currentTimeMillis(),start=0,end=0;
+   for(int i=0;i<timings.length();i++){JSONObject t=timings.getJSONObject(i);if("NFO".equals(t.optString("exchange"))||"NSE_FO".equals(t.optString("exchange"))){start=t.optLong("start_time");end=t.optLong("end_time");break;}}
+   boolean open=("NFO".equals(status.optString("exchange"))||"NSE_FO".equals(status.optString("exchange")))&&"NORMAL_OPEN".equals(status.optString("status"))&&regularSession(now,start,end);
+   return new JSONObject().put("broker_session_open",open).put("status",status.optString("status")).put("date",date.toString()).put("start",start).put("end",end).put("checked_at",now);
+ }
+ static void annotate(List<JSONObject> rows,JSONArray news,JSONObject session)throws Exception{
+   long now=System.currentTimeMillis();
+   for(JSONObject row:rows){
+     JSONArray articles=new JSONArray();Set<String> titles=new HashSet<>();
+     for(int i=0;i<news.length();i++){JSONObject n=news.optJSONObject(i);if(n==null||!row.optString("key").equals(n.optString("key")))continue;
+       long t=n.optLong("published_time");String headline=n.optString("heading").trim().toLowerCase(Locale.ROOT);
+       if(t>0&&t<=now&&now-t<=72L*3600000&&!headline.isEmpty()&&titles.add(headline))articles.put(n);
+     }
+     row.put("recent_news_count",articles.length()).put("news_evidence",articles).put("sentiment","UNVERIFIED — headlines require source/context review");
+     JSONArray reasons=new JSONArray();JSONObject o=row.optJSONObject("option");
+     if(!session.optBoolean("broker_session_open")||now-session.optLong("checked_at")>60000)reasons.put("Broker session closed or stale");
+     long underlying=0;try{underlying=OffsetDateTime.parse(row.getString("timestamp")).toInstant().toEpochMilli();}catch(Exception ignored){}
+     if(!SignalMath.fresh(underlying,now,60000))reasons.put("Underlying quote stale");
+     if(row.optInt("technical_score")<70||!"BREAKOUT OBSERVED".equals(row.optString("setup")))reasons.put("Breakout trigger not confirmed");
+     double spot=row.optDouble("last"),trigger=row.optDouble("trigger"),invalid=row.optDouble("invalidation");
+     String side=row.optString("side");
+     if(!Double.isFinite(spot)||!Double.isFinite(trigger)||!Double.isFinite(invalid)||!(("CE".equals(side)&&spot>trigger&&trigger>invalid)||("PE".equals(side)&&spot<trigger&&trigger<invalid)))reasons.put("Underlying structure invalid or conditional");
+     if(o==null)reasons.put("No screened option");
+     else{
+       long ts=0;try{ts=OffsetDateTime.parse(o.getString("quote_timestamp")).toInstant().toEpochMilli();}catch(Exception ignored){}
+       double bid=o.optDouble("bid"),ask=o.optDouble("ask"),stop=o.optDouble("stop_scenario"),spread=SignalMath.spread(bid,ask);
+       int lot=o.optInt("lot");
+       if(!SignalMath.fresh(ts,now,60000))reasons.put("Option quote stale");
+       if(!SignalMath.affordable(ask,lot,Intelligence.RESERVE)||!Double.isFinite(spread)||spread>Intelligence.MAX_SPREAD)reasons.put("Capital/spread check failed");
+       double risk=(ask-stop)*lot+Intelligence.RESERVE;
+       if(!Double.isFinite(risk)||stop<=0||stop>=bid||risk>SignalMath.RISK)reasons.put("Planned risk check failed");
+       try{if(!LocalDate.parse(o.getString("expiry")).isAfter(LocalDate.now(Upstox.IST)))reasons.put("Expiry unsuitable");}catch(Exception ex){reasons.put("Expiry unknown");}
+     }
+     if(articles.length()==0)reasons.put("No recent matched news evidence");
+     reasons.put("Primary NSE calendar, restrictions, catalyst/fundamental and independent source checks not verified");
+     row.put("validation_reasons",reasons).put("validation","WATCH ONLY");
+   }
+ }
+}
