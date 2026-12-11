@@ -31,7 +31,7 @@ final class Routes {
             case "income_statement":
             case "corporate_actions": {
                 String k=require(a,"instrument_key");
-                if(!k.matches("NSE_EQ\\\\|INE[A-Z0-9]{9}"))throw new IllegalArgumentException("Equity ISIN required");
+                if(!k.startsWith("NSE_EQ|")||!k.substring(7).matches("INE[A-Z0-9]{9}"))throw new IllegalArgumentException("Equity ISIN required");
                 String endpoint=name.equals("company_profile")?"profile":name.equals("income_statement")?"income-statement?type=consolidated&time_period=quarterly&fs=false":"corporate-actions";
                 return "/v2/fundamentals/"+k.substring(7)+"/"+endpoint;
             }
