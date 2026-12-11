@@ -52,7 +52,7 @@ jobs:
           printf '%s' "$KEYSTORE" | base64 --decode > "$K"
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           bash tests/test.sh
-          gradle --no-daemon :app:assembleRelease
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
           B="$ANDROID_HOME/build-tools/35.0.0"
           "$B/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           mkdir -p release
