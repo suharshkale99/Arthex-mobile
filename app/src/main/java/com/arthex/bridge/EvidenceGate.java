@@ -22,7 +22,8 @@ final class EvidenceGate {
        long t=n.optLong("published_time");String headline=n.optString("heading").trim().toLowerCase(Locale.ROOT);
        if(t>0&&t<=now&&now-t<=72L*3600000&&!headline.isEmpty()&&titles.add(headline))articles.put(n);
      }
-     row.put("recent_news_count",articles.length()).put("news_evidence",articles).put("sentiment","UNVERIFIED — headlines require source/context review");
+     int pos=0,neg=0;for(int j=0;j<articles.length();j++){int flag=ContextMath.flag(articles.getJSONObject(j).optString("heading"));if(flag>0)pos++;if(flag<0)neg++;}
+     row.put("recent_news_count",articles.length()).put("news_evidence",articles).put("sentiment",ContextMath.sentiment(pos,neg)).put("positive_flags",pos).put("negative_flags",neg);
      JSONArray reasons=new JSONArray();JSONObject o=row.optJSONObject("option");
      if(!session.optBoolean("broker_session_open")||now-session.optLong("checked_at")>60000)reasons.put("Broker session closed or stale");
      long underlying=0;try{underlying=OffsetDateTime.parse(row.getString("timestamp")).toInstant().toEpochMilli();}catch(Exception ignored){}
@@ -43,6 +44,8 @@ final class EvidenceGate {
        try{if(!LocalDate.parse(o.getString("expiry")).isAfter(LocalDate.now(Upstox.IST)))reasons.put("Expiry unsuitable");}catch(Exception ex){reasons.put("Expiry unknown");}
      }
      if(articles.length()==0)reasons.put("No recent matched news evidence");
+     if(("CE".equals(side)&&neg>0)||("PE".equals(side)&&pos>0))reasons.put("Conflicting headline flag; needs review");
+     if(row.optString("key").startsWith("NSE_EQ|")){if(!row.has("financials"))reasons.put("Fundamental data missing");if(!row.has("corporate_events"))reasons.put("Corporate action check missing");else if(row.getJSONArray("corporate_events").length()>0)reasons.put("Recent/upcoming corporate action needs review");}
      reasons.put("Primary NSE calendar, restrictions, catalyst/fundamental and independent source checks not verified");
      row.put("validation_reasons",reasons).put("validation","WATCH ONLY");
    }
