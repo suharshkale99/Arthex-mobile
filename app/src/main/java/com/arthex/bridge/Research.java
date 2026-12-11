@@ -48,7 +48,7 @@ final class Research {
      }catch(Exception ex){error=ex instanceof IOException?ex.getMessage():"Quote response invalid";break;}
    }
    rows.sort((a,b)->Double.compare(Math.abs(b.optDouble("pct")),Math.abs(a.optDouble("pct"))));
-   JSONArray ranks=new JSONArray();for(JSONObject r:rows)ranks.put(r);
+   // News selection uses initial quote ranking; intelligence subsequently reorders rows.
    JSONArray news=new JSONArray();String newsStatus="No equity candidates";List<String> nk=new ArrayList<>();for(JSONObject r:rows){String k=r.optString("key");if(k.startsWith("NSE_EQ|")&&nk.size()<NEWS_LIMIT)nk.add(k);}
    if(!nk.isEmpty()){p.update("Reading news for "+nk.size()+" equity movers");
      try{JSONObject wrapper=api.request("news",Collections.singletonMap("instrument_keys",String.join(",",nk)));JSONObject d=data(wrapper);Set<String> links=new HashSet<>();Iterator<String> it=d.keys();List<JSONObject> articles=new ArrayList<>();
@@ -58,6 +58,8 @@ final class Research {
        newsStatus="Provider news: first page, "+nk.size()+" equity keys; not exhaustive";
      }catch(Exception ex){newsStatus="News unavailable; check token entitlement or response";}
    }
-   return new JSONObject().put("as_of",Upstox.now()).put("started_ms",start).put("universe",u.size()).put("received",received).put("status",received==u.size()?"QUOTES COMPLETE":"PARTIAL").put("error",error).put("rows",ranks).put("news",news).put("news_status",newsStatus).put("decision","WATCH ONLY — full technical, catalyst, contract, calendar and independent validation pending");
+   JSONObject intelligence=error.isEmpty()?Intelligence.enrich(api,rows,p):new JSONObject().put("verdict","BLOCKED — incomplete quote requests");
+   JSONArray ranks=new JSONArray();for(JSONObject row:rows)ranks.put(row);
+   return new JSONObject().put("intelligence",intelligence).put("as_of",Upstox.now()).put("started_ms",start).put("universe",u.size()).put("received",received).put("status",received==u.size()?"QUOTES COMPLETE":"PARTIAL").put("error",error).put("rows",ranks).put("news",news).put("news_status",newsStatus).put("decision","WATCH ONLY — technical research and provisional contract screening; calendar, catalyst and independent validation incomplete");
  }
 }
