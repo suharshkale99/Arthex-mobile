@@ -27,6 +27,14 @@ final class Routes {
             }
             case "intraday_5m": return "/v3/historical-candle/intraday/"+enc(key(require(a,"instrument_key")))+"/minutes/5";
             case "intraday_candles": {String i=a.getOrDefault("interval","1minute"); if(!i.equals("1minute")&&!i.equals("30minute"))throw new IllegalArgumentException("Use 1minute or 30minute"); return "/v2/historical-candle/intraday/"+enc(key(require(a,"instrument_key")))+"/"+i;}
+            case "company_profile":
+            case "income_statement":
+            case "corporate_actions": {
+                String k=require(a,"instrument_key");
+                if(!k.matches("NSE_EQ\\\\|INE[A-Z0-9]{9}"))throw new IllegalArgumentException("Equity ISIN required");
+                String endpoint=name.equals("company_profile")?"profile":name.equals("income_statement")?"income-statement?type=consolidated&time_period=quarterly&fs=false":"corporate-actions";
+                return "/v2/fundamentals/"+k.substring(7)+"/"+endpoint;
+            }
             case "market_status": return "/v2/market/status/NFO";
             case "market_timings": return "/v2/market/timings/"+date(require(a,"date"));
             case "market_holidays": return "/v2/market/holidays";
