@@ -49,10 +49,13 @@ final class Intelligence {
        String id=option.optString("instrument_key");JSONObject c=e.getValue().get(id),m=option.optJSONObject("market_data");
        if(c==null||m==null)continue;double strike=c.optDouble("strike_price"),ask=m.optDouble("ask_price"),bid=m.optDouble("bid_price"),spread=SignalMath.spread(bid,ask);
        int lot=c.optInt("lot_size");if(!Double.isFinite(strike)||strike<=0||strike!=row.optDouble("strike_price")||Math.abs(strike-spot)/spot>.04||!Double.isFinite(spread)||spread>MAX_SPREAD||!SignalMath.affordable(ask,lot,RESERVE)||m.optLong("bid_qty")<lot||m.optLong("ask_qty")<lot||m.optLong("volume")<=0||m.optLong("oi")<=0)continue;
-       candidates.add(new JSONObject().put("contract",c).put("chain",m).put("greeks",option.optJSONObject("option_greeks")==null?JSONObject.NULL:option.getJSONObject("option_greeks")).put("distance",Math.abs(strike-spot)/spot));
+       boolean otm="CE".equals(side)?strike>spot:strike<spot;
+       candidates.add(new JSONObject().put("contract",c).put("chain",m).put("greeks",option.optJSONObject("option_greeks")==null?JSONObject.NULL:option.getJSONObject("option_greeks")).put("distance",Math.abs(strike-spot)/spot).put("otm",otm));
      }
-     candidates.sort(Comparator.comparingDouble(z->z.optDouble("distance")));
      if(candidates.isEmpty())continue;
+     boolean nearExpiry=java.time.temporal.ChronoUnit.DAYS.between(day,e.getKey())<=2;
+     if(nearExpiry)candidates.sort(Comparator.comparingDouble(z->z.optDouble("distance")));
+     else{List<JSONObject> otmCandidates=new ArrayList<>();for(JSONObject z:candidates)if(z.optBoolean("otm"))otmCandidates.add(z);otmCandidates.sort(Comparator.comparingDouble(z->z.optDouble("distance")));if(otmCandidates.size()<2)continue;JSONObject second=otmCandidates.get(1);candidates.clear();candidates.add(second);}
      List<String> ids=new ArrayList<>();for(int i=0;i<Math.min(5,candidates.size());i++)ids.add(candidates.get(i).getJSONObject("contract").getString("instrument_key"));
      JSONObject quotes=(JSONObject)payload(api,"market_quotes",Collections.singletonMap("instrument_keys",String.join(",",ids)));
      Map<String,JSONObject> byId=new HashMap<>();Iterator<String> it=quotes.keys();while(it.hasNext()){JSONObject q=quotes.optJSONObject(it.next());if(q!=null)byId.put(q.optString("instrument_token"),q);}

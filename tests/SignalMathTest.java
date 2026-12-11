@@ -5,7 +5,7 @@ public class SignalMathTest {
  public static void main(String[] args){
   List<SignalMath.Bar> bars=new ArrayList<>();
   for(int i=0;i<60;i++){double c=100+i;bars.add(new SignalMath.Bar(i+1,c,c+1,c-1,c,100));}
-  check(SignalMath.ema(bars,20)>SignalMath.ema(bars,50),"trend");
+  check(SignalMath.ema(bars,20)>SignalMath.ema(bars,50),"trend");\n  check(Double.isFinite(SignalMath.macdHistogram(bars)),"MACD histogram");
   check(SignalMath.rsi(bars,14)==100,"RSI rising");
   check(Math.abs(SignalMath.atr(bars,14)-2)<1e-9,"ATR");
   check(Math.abs(SignalMath.vwap(bars)-129.5)<1e-9,"VWAP");

@@ -27,6 +27,11 @@ public class OfflineIntegrationTest {
    JSONArray a=new JSONArray("[{\"name\":\"Dividend\",\"expiry_date\":\"14 Dec 2026\",\"event_details\":[{\"name\":\"Announcement date\",\"value\":\"10 Dec 2026\"}]},{\"name\":\"Split\",\"expiry_date\":\"15 Dec 2026\",\"event_details\":[{\"name\":\"Announcement date\",\"value\":\"12 Dec 2026\"}]}]");
    assertEquals(1,MarketContext.events(a,LocalDate.of(2026,12,11)).length());
  }
+ @Test public void intervalAwareClosedCandles()throws Exception{
+   Instant cutoff=Instant.parse("2026-12-11T04:00:00Z");
+   JSONArray a=new JSONArray().put(bar("2026-12-11T09:30:00+05:30")).put(bar("2026-12-11T09:20:00+05:30")).put(bar("2026-12-11T09:15:00+05:30"));
+   assertEquals(2,Intelligence.bars(a,false,cutoff,3).size());assertEquals(2,Intelligence.bars(a,false,cutoff,5).size());assertEquals(1,Intelligence.bars(a,false,cutoff,10).size());
+ }
  @Test public void timestampsAndFailClosed()throws Exception{
    long t=Instant.parse("2026-12-11T04:00:00Z").toEpochMilli();assertEquals(t,Research.parseTime(""+t));assertEquals(t,Research.parseTime("2026-12-11T09:30:00+05:30"));assertEquals(0,Research.parseTime("unknown"));
    JSONObject row=new JSONObject().put("key","NSE_EQ|TEST");EvidenceGate.annotate(Collections.singletonList(row),new JSONArray(),new JSONObject());
