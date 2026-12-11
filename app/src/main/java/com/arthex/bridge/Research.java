@@ -35,7 +35,8 @@ final class Research {
    if(u.isEmpty())throw new IOException("No active option underlyings found");return u;
  }
  static long quoteTime(JSONObject q){try{return OffsetDateTime.parse(q.getString("timestamp")).toInstant().toEpochMilli();}catch(Exception e){return 0;}}
- static JSONObject run(Vault v,Progress p)throws Exception{
+ static JSONObject run(Vault v,Progress p)throws Exception{return run(v,p,false);}
+ static JSONObject run(Vault v,Progress p,boolean full)throws Exception{
    p.update("Discovering active F&O instruments");Map<String,String> u=universe();List<String> keys=new ArrayList<>(u.keySet());List<JSONObject> rows=new ArrayList<>();Upstox api=new Upstox(v);
    int received=0;String error="";long start=System.currentTimeMillis();
    for(int i=0;i<keys.size();i+=100){p.update("Market quotes "+i+" / "+keys.size());
@@ -58,7 +59,7 @@ final class Research {
        newsStatus="Provider news: first page, "+nk.size()+" equity keys; not exhaustive";
      }catch(Exception ex){newsStatus="News unavailable; check token entitlement or response";}
    }
-   JSONObject intelligence=error.isEmpty()?Intelligence.enrich(api,rows,p):new JSONObject().put("verdict","BLOCKED — incomplete quote requests");
+   JSONObject intelligence=error.isEmpty()?Intelligence.enrich(api,rows,p,full):new JSONObject().put("verdict","BLOCKED — incomplete quote requests");
    JSONObject session;try{session=EvidenceGate.session(api);}catch(Exception ex){session=new JSONObject().put("broker_session_open",false).put("status","UNVERIFIED");}
    EvidenceGate.annotate(rows,news,session);
    JSONArray ranks=new JSONArray();for(JSONObject row:rows)ranks.put(row);
