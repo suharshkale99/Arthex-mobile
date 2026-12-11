@@ -67,9 +67,18 @@ final class Intelligence {
        JSONObject depth=q.optJSONObject("depth");if(depth==null)continue;JSONArray buys=depth.optJSONArray("buy"),sells=depth.optJSONArray("sell");if(buys==null||sells==null||buys.length()==0||sells.length()==0)continue;
        JSONObject buy=buys.getJSONObject(0),sell=sells.getJSONObject(0);double bid=buy.optDouble("price"),ask=sell.optDouble("price"),spread=SignalMath.spread(bid,ask);
        if(!Double.isFinite(spread)||spread>MAX_SPREAD||buy.optLong("quantity")<lot||sell.optLong("quantity")<lot||!SignalMath.affordable(ask,lot,RESERVE))continue;
+       JSONObject optionData=(JSONObject)payload(api,"intraday_5m",Collections.singletonMap("instrument_key",c.getString("instrument_key")));
+       List<SignalMath.Bar> optionBars=bars(optionData.getJSONArray("candles"),false,Instant.now(),5);
+       if(optionBars.size()<9)continue;
+       SignalMath.Bar latest=optionBars.get(optionBars.size()-1);
+       if(System.currentTimeMillis()-latest.time>600000)continue;
+       double optionVwap=SignalMath.vwap(optionBars),optionEma=SignalMath.ema(optionBars,9),optionRsi=SignalMath.rsi(optionBars,5),optionAtr=SignalMath.atr(optionBars,5);
+       double baseVol=0;for(int j=Math.max(0,optionBars.size()-6);j<optionBars.size()-1;j++)baseVol+=optionBars.get(j).v;
+       double optionVolumeRatio=baseVol>0?latest.v/(baseVol/Math.min(5,optionBars.size()-1)):Double.NaN;
+       JSONArray premiumCandles=new JSONArray();for(int j=Math.max(0,optionBars.size()-10);j<optionBars.size();j++){SignalMath.Bar x=optionBars.get(j);premiumCandles.put(new JSONObject().put("time",x.time).put("open",x.o).put("high",x.h).put("low",x.l).put("close",x.c).put("volume",x.v));}
        double debit=ask*lot+RESERVE;double stop=ask*.65,target=ask*1.20,risk=(ask-stop)*lot+RESERVE;
        if(risk>SignalMath.RISK||bid<=stop)continue;
-       return new JSONObject().put("instrument_key",c.getString("instrument_key")).put("symbol",c.optString("trading_symbol")).put("strike",c.getDouble("strike_price")).put("expiry",expiry).put("lot",lot).put("bid",bid).put("ask",ask).put("spread_pct",spread).put("quote_timestamp",q.getString("timestamp")).put("chain_snapshot",z.getJSONObject("chain")).put("greeks",z.get("greeks")).put("debit_estimate",debit).put("stop_scenario",stop).put("target_scenario",target).put("planned_risk_estimate",risk).put("full_premium_exposure",debit).put("verdict","WATCH ONLY — unvalidated fixed percentage scenario; no executable plan");
+       return new JSONObject().put("instrument_key",c.getString("instrument_key")).put("symbol",c.optString("trading_symbol")).put("strike",c.getDouble("strike_price")).put("expiry",expiry).put("lot",lot).put("bid",bid).put("ask",ask).put("spread_pct",spread).put("quote_timestamp",q.getString("timestamp")).put("chain_snapshot",z.getJSONObject("chain")).put("greeks",z.get("greeks")).put("premium_candles",premiumCandles).put("premium_ema9",optionEma).put("premium_rsi5",optionRsi).put("premium_atr5",optionAtr).put("premium_vwap",optionVwap).put("premium_volume_ratio",optionVolumeRatio).put("premium_last_close",latest.c).put("premium_candle_timestamp",latest.time).put("debit_estimate",debit).put("stop_scenario",stop).put("target_scenario",target).put("planned_risk_estimate",risk).put("full_premium_exposure",debit).put("verdict","WATCH ONLY — unvalidated fixed percentage scenario; no executable plan");
      }
    }
    return null;
