@@ -17,6 +17,7 @@ final class Routes {
                 String[] keys=require(a,"instrument_keys").split(",",-1); if(keys.length>100)throw new IllegalArgumentException("Maximum 100 keys per call");
                 for(String k:keys)key(k); return "/v2/market-quote/quotes?instrument_key="+enc(String.join(",",keys));
             }
+            case "news": {String[] keys=require(a,"instrument_keys").split(",",-1);if(keys.length>30)throw new IllegalArgumentException("Maximum 30 news keys");for(String k:keys)if(!key(k).startsWith("NSE_EQ|"))throw new IllegalArgumentException("Equities only");return "/v2/news?category=instrument_keys&instrument_keys="+enc(String.join(",",keys))+"&page_number=1&page_size=100";}
             case "option_contracts": return "/v2/option/contract?instrument_key="+enc(underlying(require(a,"instrument_key")))+(a.containsKey("expiry_date")?"&expiry_date="+enc(date(a.get("expiry_date"))):"");
             case "option_chain": return "/v2/option/chain?instrument_key="+enc(underlying(require(a,"instrument_key")))+"&expiry_date="+enc(date(require(a,"expiry_date")));
             case "intraday_candles": {String i=a.getOrDefault("interval","1minute"); if(!i.equals("1minute")&&!i.equals("30minute"))throw new IllegalArgumentException("Use 1minute or 30minute"); return "/v2/historical-candle/intraday/"+enc(key(require(a,"instrument_key")))+"/"+i;}
