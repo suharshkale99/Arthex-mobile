@@ -80,9 +80,12 @@ jobs:
           set -euo pipefail
           VERSION=$(cat release/version.txt)
           CODE=$(cat release/code.txt)
-          TAG="v$VERSION"\n          test "$VERSION" = "0.3.0"\n          test "$CODE" = "5"
+          TAG="v$VERSION"
+          test "$VERSION" = "0.3.0"
+          test "$CODE" = "5"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists; refusing to overwrite an immutable release."\n            exit 1
+            echo "Release already exists; refusing to overwrite an immutable release."
+            exit 1
           else
             gh release create "$TAG" "release/arthex-$CODE.apk" --target "$GITHUB_SHA" --title "ARTHEX $VERSION" --generate-notes --latest
           fi
