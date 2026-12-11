@@ -25,6 +25,12 @@ final class Routes {
                 if(from.isAfter(to)||java.time.temporal.ChronoUnit.DAYS.between(from,to)>180)throw new IllegalArgumentException("Invalid daily range");
                 return "/v3/historical-candle/"+enc(key(require(a,"instrument_key")))+"/days/1/"+to+"/"+from;
             }
+            case "historical_minutes": {
+                String interval=require(a,"interval");if(!interval.matches("3|5|10"))throw new IllegalArgumentException("Only 3m, 5m and 10m history enabled");
+                LocalDate to=LocalDate.parse(require(a,"to_date")),from=LocalDate.parse(require(a,"from_date"));long days=java.time.temporal.ChronoUnit.DAYS.between(from,to);
+                if(days<0||days>31)throw new IllegalArgumentException("Minute history limited to 31 days");
+                return "/v3/historical-candle/"+enc(key(require(a,"instrument_key")))+"/minutes/"+interval+"/"+to+"/"+from;
+            }
             case "intraday_5m": return "/v3/historical-candle/intraday/"+enc(key(require(a,"instrument_key")))+"/minutes/5";
             case "intraday_candles": {String i=a.getOrDefault("interval","1minute"); if(!i.equals("1minute")&&!i.equals("30minute"))throw new IllegalArgumentException("Use 1minute or 30minute"); return "/v2/historical-candle/intraday/"+enc(key(require(a,"instrument_key")))+"/"+i;}
             case "company_profile":

@@ -11,6 +11,7 @@ final class SignalMath {
  static double ema(List<Bar> b,int n){if(b.size()<n)return Double.NaN;double s=0;for(int i=0;i<n;i++)s+=b.get(i).c;s/=n;for(int i=n;i<b.size();i++)s+=(b.get(i).c-s)*2/(n+1.0);return s;}
  static double rsi(List<Bar> b,int n){if(b.size()<=n)return Double.NaN;double g=0,l=0;for(int i=1;i<b.size();i++){double d=b.get(i).c-b.get(i-1).c;if(i<=n){g+=Math.max(0,d)/n;l+=Math.max(0,-d)/n;}else{g=(g*(n-1)+Math.max(0,d))/n;l=(l*(n-1)+Math.max(0,-d))/n;}}return l==0?(g==0?50:100):100-100/(1+g/l);}
  static double atr(List<Bar> b,int n){if(b.size()<=n)return Double.NaN;double a=0;for(int i=1;i<b.size();i++){Bar x=b.get(i);double tr=Math.max(x.h-x.l,Math.max(Math.abs(x.h-b.get(i-1).c),Math.abs(x.l-b.get(i-1).c)));a=i<=n?a+tr/n:(a*(n-1)+tr)/n;}return a;}
+ static double macdHistogram(List<Bar> b){if(b.size()<35)return Double.NaN;double[]m=new double[b.size()];double e12=0,e26=0;for(int i=0;i<b.size();i++){double c=b.get(i).c;if(i==0){e12=c;e26=c;}else{e12+=(c-e12)*2/13.0;e26+=(c-e26)*2/27.0;}m[i]=e12-e26;}double s=m[0];for(int i=1;i<m.length;i++)s+=(m[i]-s)*2/10.0;return m[m.length-1]-s;}
  static double vwap(List<Bar> b){double pv=0,v=0;for(Bar x:b){pv+=(x.h+x.l+x.c)/3*x.v;v+=x.v;}return v>0?pv/v:Double.NaN;}
  static double spread(double bid,double ask){return Double.isFinite(bid)&&Double.isFinite(ask)&&bid>0&&ask>=bid?100*(ask-bid)/((ask+bid)/2):Double.NaN;}
  static boolean affordable(double ask,int lot,double reserve){return Double.isFinite(ask)&&Double.isFinite(reserve)&&ask>0&&lot>0&&reserve>=0&&ask*lot+reserve<=CASH;}

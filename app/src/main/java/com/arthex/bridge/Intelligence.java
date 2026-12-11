@@ -16,13 +16,13 @@ final class Intelligence {
    if(!"success".equals(body.optString("status"))||body.isNull("data"))throw new IOException("Invalid provider payload");
    return body.get("data");
  }
- static List<SignalMath.Bar> bars(JSONArray raw,boolean daily,Instant cutoff)throws Exception{
+ static List<SignalMath.Bar> bars(JSONArray raw,boolean daily,Instant cutoff)throws Exception{return bars(raw,daily,cutoff,5);}\n static List<SignalMath.Bar> bars(JSONArray raw,boolean daily,Instant cutoff,int interval)throws Exception{
    TreeMap<Long,SignalMath.Bar> ordered=new TreeMap<>();
    LocalDate day=cutoff.atZone(Upstox.IST).toLocalDate();
    for(int i=0;i<raw.length();i++){
      JSONArray a=raw.getJSONArray(i);OffsetDateTime t=OffsetDateTime.parse(a.getString(0));
      Instant instant=t.toInstant();LocalDate d=instant.atZone(Upstox.IST).toLocalDate();
-     if(daily?!d.isBefore(day):!d.equals(day)||instant.plusSeconds(300).isAfter(cutoff))continue;
+     if(daily?!d.isBefore(day):(!d.equals(day)||instant.plusSeconds(interval*60L).isAfter(cutoff)))continue;
      if(!daily){LocalTime lt=instant.atZone(Upstox.IST).toLocalTime();if(lt.isBefore(LocalTime.of(9,15))||!lt.isBefore(LocalTime.of(15,30)))continue;}
      SignalMath.Bar bar=new SignalMath.Bar(instant.toEpochMilli(),a.getDouble(1),a.getDouble(2),a.getDouble(3),a.getDouble(4),a.getDouble(5));
      if(!bar.valid()||ordered.put(bar.time,bar)!=null)throw new IOException("Invalid or duplicate candles");
@@ -82,23 +82,21 @@ final class Intelligence {
        Instant cutoff=Instant.now();LocalDate day=cutoff.atZone(Upstox.IST).toLocalDate();
        JSONObject d=(JSONObject)payload(api,"daily_history",Map.of("instrument_key",key,"to_date",day.minusDays(1).toString(),"from_date",day.minusDays(120).toString()));
        JSONObject m=(JSONObject)payload(api,"intraday_5m",Collections.singletonMap("instrument_key",key));
-       List<SignalMath.Bar> daily=bars(d.getJSONArray("candles"),true,cutoff),intra=bars(m.getJSONArray("candles"),false,cutoff);
-       if(intra.isEmpty()||cutoff.toEpochMilli()-intra.get(intra.size()-1).time>600000)throw new IOException("Recent closed intraday candles unavailable");
+       List<SignalMath.Bar> daily=bars(d.getJSONArray("candles"),true,cutoff),intra=bars(m.getJSONArray("candles"),false,cutoff,5);
+       if(intra.size()<6||cutoff.toEpochMilli()-intra.get(intra.size()-1).time>600000)throw new IOException("Recent closed 5m candles unavailable");
        JSONObject refresh=(JSONObject)payload(api,"market_quotes",Collections.singletonMap("instrument_keys",key));JSONObject quote=null;Iterator<String> it=refresh.keys();while(it.hasNext()){JSONObject q=refresh.optJSONObject(it.next());if(q!=null&&key.equals(q.optString("instrument_token")))quote=q;}
        if(quote==null||!SignalMath.fresh(Research.quoteTime(quote),System.currentTimeMillis(),60000))throw new IOException("Underlying quote stale or missing");
-       double spot=quote.optDouble("last_price");
-       SignalMath.Setup ce=SignalMath.setup(daily,intra,spot,"CE"),pe=SignalMath.setup(daily,intra,spot,"PE");
-       if(ce==null||pe==null)throw new IOException("Insufficient candle history");
-       technical++;SignalMath.Setup best=ce.points>=pe.points?ce:pe;
-       row.put("last",spot).put("timestamp",quote.getString("timestamp")).put("technical_score",best.points).put("side",best.side).put("setup",best.state).put("trigger",best.trigger).put("invalidation",best.invalidation).put("ema20",best.ema20).put("ema50",best.ema50).put("rsi",best.rsi).put("atr",best.atr);
-       if(Double.isFinite(best.vwap))row.put("vwap",best.vwap);
-       if(Double.isFinite(best.volumeRatio))row.put("volume_ratio",best.volumeRatio);
-       if(best.points>=70&&(best.state.equals("NEAR TRIGGER")||best.state.equals("BREAKOUT OBSERVED"))){
-         JSONObject option=select(api,key,best.side,spot,day);if(option!=null){row.put("option",option);options++;}else row.put("research_reason","No contract passed provisional liquidity and capital/risk screen");
-       }else row.put("research_reason","Weak or extended technical setup");
+       double spot=quote.optDouble("last_price");JSONObject mt=Phase23.analyze(api,key,daily,spot,day);SignalMath.Setup best=SignalMath.setup(daily,intra,spot,mt.getString("side"));if(best==null)throw new IOException("Insufficient 5m technical history");
+       technical++;row.put("last",spot).put("timestamp",quote.getString("timestamp")).put("technical_score",mt.optInt("score")).put("side",mt.optString("side"))
+        .put("setup",mt.optString("verdict").equals("MULTI_TIMEFRAME_CONFIRMATION")?"BREAKOUT OBSERVED":"NO MULTI-TIMEFRAME CONFIRMATION")
+        .put("trigger",mt.optDouble("trigger")).put("invalidation",mt.optDouble("invalidation")).put("support",mt.optDouble("support")).put("resistance",mt.optDouble("resistance"))
+        .put("fib_382",mt.optDouble("fib_382")).put("fib_50",mt.optDouble("fib_50")).put("fib_618",mt.optDouble("fib_618")).put("macd_histogram",mt.optDouble("macd_histogram"))
+        .put("ema20",best.ema20).put("ema50",best.ema50).put("rsi",best.rsi).put("atr",best.atr).put("vwap",best.vwap).put("volume_ratio",best.volumeRatio).put("multi_timeframe",mt);
+       if(mt.optInt("score")>=70&&mt.optString("verdict").equals("MULTI_TIMEFRAME_CONFIRMATION")){JSONObject option=select(api,key,mt.getString("side"),spot,day);if(option!=null){row.put("option",option);options++;}else row.put("research_reason","No contract passed provisional liquidity and capital/risk screen");}
+       else row.put("research_reason","3m/5m/10m confirmation not aligned");
      }catch(Exception ex){String msg=ex instanceof IOException?ex.getMessage():"Data unavailable or unexpected schema";row.put("research_reason",msg);if(ex instanceof InterruptedException)throw ex;if(msg.contains("HTTP 429")||msg.contains("HTTP 401")||msg.contains("HTTP 403"))halted=true;}
    }
    rows.sort((a,b)->Integer.compare(b.optInt("technical_score",-1),a.optInt("technical_score",-1)));
-   return new JSONObject().put("selected",selected.size()).put("attempted",attempted).put("technical_completed",technical).put("contracts_screened_in",options).put("halted",halted).put("scope",full?"Full-scan mode: all fresh quoted underlyings targeted; coverage may be partial":"Quick scan: all quoted indices + up to 20 equity movers").put("scan_mode",full?"FULL":"QUICK").put("policy","Provisional technical score, 3% spread, Rs200 reserve, 35% stop/20% target scenario; not calibrated or approved for trading").put("verdict","WATCH ONLY — calendar, catalysts, fundamentals and independent validation not complete");
+   return new JSONObject().put("selected",selected.size()).put("attempted",attempted).put("technical_completed",technical).put("contracts_screened_in",options).put("halted",halted).put("scope",full?"Full-scan mode: all fresh quoted underlyings targeted; coverage may be partial":"Quick scan: all quoted indices + up to 20 equity movers").put("scan_mode",full?"FULL":"QUICK").put("policy","Provisional technical score, 3% spread, Rs200 reserve, 35% stop/20% target scenario; not calibrated or approved for trading").put("verdict","WATCH ONLY — no calibrated probability, external catalyst corroboration or execution approval");
  }
 }
