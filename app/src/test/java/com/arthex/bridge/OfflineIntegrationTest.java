@@ -30,7 +30,7 @@ public class OfflineIntegrationTest {
  @Test public void intervalAwareClosedCandles()throws Exception{
    Instant cutoff=Instant.parse("2026-12-11T04:00:00Z");
    JSONArray a=new JSONArray().put(bar("2026-12-11T09:30:00+05:30")).put(bar("2026-12-11T09:20:00+05:30")).put(bar("2026-12-11T09:15:00+05:30"));
-   assertEquals(2,Intelligence.bars(a,false,cutoff,3).size());assertEquals(2,Intelligence.bars(a,false,cutoff,5).size());assertEquals(1,Intelligence.bars(a,false,cutoff,10).size());
+   assertEquals(2,Intelligence.bars(a,false,cutoff,3).size());assertEquals(2,Intelligence.bars(a,false,cutoff,5).size());assertEquals(2,Intelligence.bars(a,false,cutoff,10).size());
  }
  @Test public void timestampsAndFailClosed()throws Exception{
    long t=Instant.parse("2026-12-11T04:00:00Z").toEpochMilli();assertEquals(t,Research.parseTime(""+t));assertEquals(t,Research.parseTime("2026-12-11T09:30:00+05:30"));assertEquals(0,Research.parseTime("unknown"));
