@@ -5,13 +5,15 @@ import java.util.*;
 import java.util.concurrent.Semaphore;
 final class BridgeServer extends NanoHTTPD {
     private final Vault vault; private final Upstox client; private final Semaphore limit=new Semaphore(1);
-    private static final String[] TOOLS={"market_quotes","option_contracts","option_chain","intraday_candles","market_status","market_timings","market_holidays"};
+    private static final String[] TOOLS={"market_quotes","option_contracts","option_chain","daily_history","historical_minutes","intraday_5m","intraday_candles","news","company_profile","income_statement","corporate_actions","market_status","market_timings","market_holidays"};
     BridgeServer(Vault v){super("127.0.0.1",8765);vault=v;client=new Upstox(v);}
     static JSONObject schema(String tool)throws JSONException{
         JSONObject p=new JSONObject();JSONArray r=new JSONArray();
-        if(tool.equals("market_quotes")){p.put("instrument_keys",new JSONObject().put("type","string").put("description","Comma-separated verified NSE instrument keys, max 100"));r.put("instrument_keys");}
-        if(Arrays.asList("option_contracts","option_chain","intraday_candles").contains(tool)){p.put("instrument_key",new JSONObject().put("type","string"));r.put("instrument_key");}
+        if(tool.equals("market_quotes")||tool.equals("news")){p.put("instrument_keys",new JSONObject().put("type","string").put("description","Comma-separated NSE instrument keys; news max 30 equities"));r.put("instrument_keys");}
+        if(Arrays.asList("option_contracts","option_chain","daily_history","historical_minutes","intraday_5m","intraday_candles","company_profile","income_statement","corporate_actions").contains(tool)){p.put("instrument_key",new JSONObject().put("type","string"));r.put("instrument_key");}
         if(tool.equals("option_contracts")||tool.equals("option_chain")){p.put("expiry_date",new JSONObject().put("type","string").put("description","YYYY-MM-DD"));if(tool.equals("option_chain"))r.put("expiry_date");}
+        if(tool.equals("historical_minutes")){p.put("interval",new JSONObject().put("type","string").put("enum",new JSONArray(Arrays.asList("3","5","10"))));p.put("from_date",new JSONObject().put("type","string"));p.put("to_date",new JSONObject().put("type","string"));r.put("interval");r.put("from_date");r.put("to_date");}
+        if(tool.equals("daily_history")){p.put("from_date",new JSONObject().put("type","string"));p.put("to_date",new JSONObject().put("type","string"));r.put("from_date");r.put("to_date");}
         if(tool.equals("intraday_candles"))p.put("interval",new JSONObject().put("type","string").put("enum",new JSONArray(Arrays.asList("1minute","30minute"))));
         if(tool.equals("market_timings")){p.put("date",new JSONObject().put("type","string"));r.put("date");}
         return new JSONObject().put("type","object").put("properties",p).put("required",r).put("additionalProperties",false);

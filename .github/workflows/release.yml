@@ -19,11 +19,10 @@ jobs:
           PASSWORD: ${{ secrets.ARTHEX_KEYSTORE_PASSWORD }}
         run: |
           if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
-            echo "ready=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Signing not configured. No signed release will be published."
-          else
-            echo "ready=true" >> "$GITHUB_OUTPUT"
+            echo "::error::Signing secrets are required; refusing to publish."
+            exit 1
           fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v4
         if: steps.config.outputs.ready == 'true'
       - uses: actions/setup-java@v4
@@ -44,6 +43,7 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ARTHEX_KEYSTORE_B64 }}
           PASSWORD: ${{ secrets.ARTHEX_KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           umask 077
@@ -52,12 +52,19 @@ jobs:
           printf '%s' "$KEYSTORE" | base64 --decode > "$K"
           sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
           bash tests/test.sh
-          gradle --no-daemon :app:assembleRelease
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
           B="$ANDROID_HOME/build-tools/35.0.0"
           "$B/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           mkdir -p release
           "$B/apksigner" sign --ks "$K" --ks-key-alias arthex --ks-pass env:PASSWORD --key-pass env:PASSWORD --out release/signed.apk "$RUNNER_TEMP/aligned.apk"
           "$B/apksigner" verify --verbose release/signed.apk
+          curl --fail --location --silent --show-error -H "Authorization: Bearer $GH_TOKEN" "https://github.com/suharshkale99/Arthex-mobile/releases/download/v0.2.2/arthex-4.apk" -o "$RUNNER_TEMP/installed-baseline.apk"
+          "$B/apksigner" verify --print-certs "$RUNNER_TEMP/installed-baseline.apk" > "$RUNNER_TEMP/baseline-cert.txt"
+          "$B/apksigner" verify --print-certs release/signed.apk > "$RUNNER_TEMP/new-cert.txt"
+          OLD_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/baseline-cert.txt" | head -n1)
+          NEW_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/new-cert.txt" | head -n1)
+          test -n "$OLD_CERT" && test "$OLD_CERT" = "$NEW_CERT"
+          echo "Verified signing certificate matches installed v0.2.2."
           "$B/aapt" dump badging release/signed.apk > release/package.txt
           CODE=$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" release/package.txt)
           VERSION=$(sed -n "s/^package:.*versionName='\([0-9.]*\)'.*/\1/p" release/package.txt)
@@ -74,8 +81,11 @@ jobs:
           VERSION=$(cat release/version.txt)
           CODE=$(cat release/code.txt)
           TAG="v$VERSION"
+          test "$VERSION" = "0.3.0"
+          test "$CODE" = "5"
           if gh release view "$TAG" >/dev/null 2>&1; then
-            echo "Release already exists; bump versionName and versionCode for a new release."
+            echo "Release already exists; refusing to overwrite an immutable release."
+            exit 1
           else
             gh release create "$TAG" "release/arthex-$CODE.apk" --target "$GITHUB_SHA" --title "ARTHEX $VERSION" --generate-notes --latest
           fi
