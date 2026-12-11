@@ -8,9 +8,13 @@ final class Intelligence {
  static final int EQUITY_LIMIT=20;
  static final double RESERVE=200, MAX_SPREAD=3; // provisional research settings, not calibrated
  static Object payload(Upstox api,String route,Map<String,String> args)throws Exception{
-   JSONObject w=api.request(route,args);
+   return unwrap(api.request(route,args));
+ }
+ static Object unwrap(JSONObject w)throws Exception{
    if(!w.optBoolean("ok"))throw new IOException("Provider HTTP "+w.optInt("http_status"));
-   return w.getJSONObject("provider_response").get("data");
+   JSONObject body=w.getJSONObject("provider_response");
+   if(!"success".equals(body.optString("status"))||body.isNull("data"))throw new IOException("Invalid provider payload");
+   return body.get("data");
  }
  static List<SignalMath.Bar> bars(JSONArray raw,boolean daily,Instant cutoff)throws Exception{
    TreeMap<Long,SignalMath.Bar> ordered=new TreeMap<>();
