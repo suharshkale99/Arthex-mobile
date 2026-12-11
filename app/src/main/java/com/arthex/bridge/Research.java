@@ -52,14 +52,16 @@ final class Research {
    JSONArray news=new JSONArray();String newsStatus="No equity candidates";List<String> nk=new ArrayList<>();for(JSONObject r:rows){String k=r.optString("key");if(k.startsWith("NSE_EQ|")&&nk.size()<NEWS_LIMIT)nk.add(k);}
    if(!nk.isEmpty()){p.update("Reading news for "+nk.size()+" equity movers");
      try{JSONObject wrapper=api.request("news",Collections.singletonMap("instrument_keys",String.join(",",nk)));JSONObject d=data(wrapper);Set<String> links=new HashSet<>();Iterator<String> it=d.keys();List<JSONObject> articles=new ArrayList<>();
-       while(it.hasNext()){String k=it.next();JSONArray a=d.optJSONArray(k);if(a==null||!nk.contains(k))continue;for(int j=0;j<a.length();j++){JSONObject n=a.optJSONObject(j);if(n==null)continue;String link=n.optString("article_link");long ts=n.optLong("published_time");if(link.isEmpty()||ts<=0||ts>System.currentTimeMillis()||!links.add(link))continue;
-         articles.add(new JSONObject().put("symbol",u.get(k)).put("heading",n.optString("heading")).put("summary",n.optString("summary")).put("published_time",ts).put("article_link",link));
+       while(it.hasNext()){String k=it.next();JSONArray a=d.optJSONArray(k);if(a==null||!nk.contains(k))continue;for(int j=0;j<a.length();j++){JSONObject n=a.optJSONObject(j);if(n==null)continue;String link=n.optString("article_link");long ts=n.optLong("published_time");if(link.isEmpty()||ts<=0||ts>System.currentTimeMillis()||!links.add(k+"|"+link))continue;
+         articles.add(new JSONObject().put("key",k).put("symbol",u.get(k)).put("heading",n.optString("heading")).put("summary",n.optString("summary")).put("published_time",ts).put("article_link",link));
        }}articles.sort((a,b)->Long.compare(b.optLong("published_time"),a.optLong("published_time")));for(JSONObject a:articles)news.put(a);
        newsStatus="Provider news: first page, "+nk.size()+" equity keys; not exhaustive";
      }catch(Exception ex){newsStatus="News unavailable; check token entitlement or response";}
    }
    JSONObject intelligence=error.isEmpty()?Intelligence.enrich(api,rows,p):new JSONObject().put("verdict","BLOCKED — incomplete quote requests");
+   JSONObject session;try{session=EvidenceGate.session(api);}catch(Exception ex){session=new JSONObject().put("broker_session_open",false).put("status","UNVERIFIED");}
+   EvidenceGate.annotate(rows,news,session);
    JSONArray ranks=new JSONArray();for(JSONObject row:rows)ranks.put(row);
-   return new JSONObject().put("intelligence",intelligence).put("as_of",Upstox.now()).put("started_ms",start).put("universe",u.size()).put("received",received).put("status",received==u.size()?"QUOTES COMPLETE":"PARTIAL").put("error",error).put("rows",ranks).put("news",news).put("news_status",newsStatus).put("decision","WATCH ONLY — technical research and provisional contract screening; calendar, catalyst and independent validation incomplete");
+   return new JSONObject().put("session",session).put("intelligence",intelligence).put("as_of",Upstox.now()).put("started_ms",start).put("universe",u.size()).put("received",received).put("status",received==u.size()?"QUOTES COMPLETE":"PARTIAL").put("error",error).put("rows",ranks).put("news",news).put("news_status",newsStatus).put("decision","WATCH ONLY — technical research and provisional contract screening; primary calendar and catalyst validation incomplete");
  }
 }
