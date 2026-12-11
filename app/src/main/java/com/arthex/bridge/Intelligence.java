@@ -16,7 +16,8 @@ final class Intelligence {
    if(!"success".equals(body.optString("status"))||body.isNull("data"))throw new IOException("Invalid provider payload");
    return body.get("data");
  }
- static List<SignalMath.Bar> bars(JSONArray raw,boolean daily,Instant cutoff)throws Exception{return bars(raw,daily,cutoff,5);}\n static List<SignalMath.Bar> bars(JSONArray raw,boolean daily,Instant cutoff,int interval)throws Exception{
+ static List<SignalMath.Bar> bars(JSONArray raw,boolean daily,Instant cutoff)throws Exception{return bars(raw,daily,cutoff,5);}
+ static List<SignalMath.Bar> bars(JSONArray raw,boolean daily,Instant cutoff,int interval)throws Exception{
    TreeMap<Long,SignalMath.Bar> ordered=new TreeMap<>();
    LocalDate day=cutoff.atZone(Upstox.IST).toLocalDate();
    for(int i=0;i<raw.length();i++){
