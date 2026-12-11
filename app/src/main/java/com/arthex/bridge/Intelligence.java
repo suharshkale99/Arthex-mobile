@@ -66,13 +66,14 @@ final class Intelligence {
    }
    return null;
  }
- static JSONObject enrich(Upstox api,List<JSONObject> rows,Research.Progress p)throws Exception{
+ static JSONObject enrich(Upstox api,List<JSONObject> rows,Research.Progress p,boolean full)throws Exception{
    int attempted=0,technical=0,options=0,equities=0;boolean halted=false;
    List<JSONObject> selected=new ArrayList<>();
-   for(JSONObject row:rows){String k=row.getString("key");if(k.startsWith("NSE_INDEX|")||equities<EQUITY_LIMIT){selected.add(row);if(k.startsWith("NSE_EQ|"))equities++;}}
+   for(JSONObject row:rows){String k=row.getString("key");if(full||k.startsWith("NSE_INDEX|")||equities<EQUITY_LIMIT){selected.add(row);if(k.startsWith("NSE_EQ|"))equities++;}}
+   long deadline=android.os.SystemClock.elapsedRealtime()+480000;
    for(JSONObject row:selected){
      if(Thread.currentThread().isInterrupted())throw new InterruptedException();
-     if(halted)break;attempted++;String key=row.getString("key");p.update("Intelligence "+attempted+" / "+selected.size()+" • "+row.optString("symbol"));
+     if(halted||android.os.SystemClock.elapsedRealtime()>=deadline){halted=true;break;}attempted++;String key=row.getString("key");p.update("Intelligence "+attempted+" / "+selected.size()+" • "+row.optString("symbol"));
      try{
        Instant cutoff=Instant.now();LocalDate day=cutoff.atZone(Upstox.IST).toLocalDate();
        JSONObject d=(JSONObject)payload(api,"daily_history",Map.of("instrument_key",key,"to_date",day.minusDays(1).toString(),"from_date",day.minusDays(120).toString()));
@@ -91,9 +92,9 @@ final class Intelligence {
        if(best.points>=70&&(best.state.equals("NEAR TRIGGER")||best.state.equals("BREAKOUT OBSERVED"))){
          JSONObject option=select(api,key,best.side,spot,day);if(option!=null){row.put("option",option);options++;}else row.put("research_reason","No contract passed provisional liquidity and capital/risk screen");
        }else row.put("research_reason","Weak or extended technical setup");
-     }catch(Exception ex){String msg=ex instanceof IOException?ex.getMessage():"Data unavailable or unexpected schema";row.put("research_reason",msg);if(msg.contains("HTTP 429")||msg.contains("HTTP 401")||msg.contains("HTTP 403"))halted=true;}
+     }catch(Exception ex){String msg=ex instanceof IOException?ex.getMessage():"Data unavailable or unexpected schema";row.put("research_reason",msg);if(ex instanceof InterruptedException)throw ex;if(msg.contains("HTTP 429")||msg.contains("HTTP 401")||msg.contains("HTTP 403"))halted=true;}
    }
    rows.sort((a,b)->Integer.compare(b.optInt("technical_score",-1),a.optInt("technical_score",-1)));
-   return new JSONObject().put("selected",selected.size()).put("attempted",attempted).put("technical_completed",technical).put("contracts_screened_in",options).put("halted",halted).put("scope","All quoted indices + up to 20 equity movers; not full-universe technical coverage").put("policy","Provisional technical score, 3% spread, Rs200 reserve, 35% stop/20% target scenario; not calibrated or approved for trading").put("verdict","WATCH ONLY — calendar, catalysts, fundamentals and independent validation not complete");
+   return new JSONObject().put("selected",selected.size()).put("attempted",attempted).put("technical_completed",technical).put("contracts_screened_in",options).put("halted",halted).put("scope",full?"Full-scan mode: all fresh quoted underlyings targeted; coverage may be partial":"Quick scan: all quoted indices + up to 20 equity movers").put("scan_mode",full?"FULL":"QUICK").put("policy","Provisional technical score, 3% spread, Rs200 reserve, 35% stop/20% target scenario; not calibrated or approved for trading").put("verdict","WATCH ONLY — calendar, catalysts, fundamentals and independent validation not complete");
  }
 }
