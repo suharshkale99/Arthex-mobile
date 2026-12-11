@@ -15,7 +15,7 @@ public class OfflineIntegrationTest {
    try{Intelligence.unwrap(wrap(JSONObject.NULL));fail("Missing data accepted");}catch(IOException expected){}
  }
  @Test public void closedCandlesAndDuplicateRejection()throws Exception{
-   Instant cutoff=Instant.parse("2026-12-11T04:00:00Z");
+   Instant cutoff=Instant.parse("2026-12-11T03:59:00Z");
    JSONArray a=new JSONArray().put(bar("2026-12-11T09:30:00+05:30")).put(bar("2026-12-11T09:20:00+05:30")).put(bar("2026-12-11T09:15:00+05:30")).put(bar("2026-12-10T09:15:00+05:30"));
    List<SignalMath.Bar> b=Intelligence.bars(a,false,cutoff);assertEquals(2,b.size());assertTrue(b.get(0).time<b.get(1).time);
    assertEquals(1,Intelligence.bars(a,true,cutoff).size());
