@@ -90,7 +90,7 @@ final class Intelligence {
    long deadline=android.os.SystemClock.elapsedRealtime()+480000;
    for(JSONObject row:selected){
      if(Thread.currentThread().isInterrupted())throw new InterruptedException();
-     if(halted||android.os.SystemClock.elapsedRealtime()>=deadline){halted=true;break;}attempted++;String key=row.getString("key");p.update("Intelligence "+attempted+" / "+selected.size()+" • "+row.optString("symbol"));
+     if(halted||android.os.SystemClock.elapsedRealtime()>=deadline){halted=true;break;}attempted++;row.put("considered_ms",System.currentTimeMillis());String key=row.getString("key");p.update("Intelligence "+attempted+" / "+selected.size()+" • "+row.optString("symbol"));
      try{
        Instant cutoff=Instant.now();LocalDate day=cutoff.atZone(Upstox.IST).toLocalDate();
        JSONObject d=(JSONObject)payload(api,"daily_history",Map.of("instrument_key",key,"to_date",day.minusDays(1).toString(),"from_date",day.minusDays(120).toString()));
