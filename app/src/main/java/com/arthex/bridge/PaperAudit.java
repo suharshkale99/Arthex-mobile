@@ -14,7 +14,7 @@ final class PaperAudit extends SQLiteOpenHelper {
   long scan=report.getLong("started_ms");JSONArray rows=report.getJSONArray("rows");
   SQLiteDatabase db=getWritableDatabase();db.beginTransaction();
   try{for(int i=0;i<rows.length();i++){
-   JSONObject row=rows.getJSONObject(i);if(!row.has("considered_ms")||row.optBoolean("paper_entered"))continue;
+   JSONObject row=rows.getJSONObject(i);if(!row.has("considered_ms")||row.optBoolean("paper_entered")||row.optBoolean("paper_not_attempted"))continue;
    JSONObject option=row.optJSONObject("option");JSONArray reasons=row.optJSONArray("validation_reasons");
    StringBuilder why=new StringBuilder();String research=row.optString("research_reason");
    if(!research.isEmpty())why.append(research);
