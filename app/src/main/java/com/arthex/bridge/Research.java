@@ -15,19 +15,21 @@ final class Research {
    if(!r.optBoolean("ok"))throw new IOException("Provider HTTP "+r.optInt("http_status"));
    return r.getJSONObject("provider_response").getJSONObject("data");
  }
- static Map<String,String> universe()throws Exception{
+ static Map<String,String> universe()throws Exception{return universe(new HashMap<>());}
+ static Map<String,String> universe(Map<String,String> companyNames)throws Exception{
    Map<String,String> u=new TreeMap<>(); HttpsURLConnection c=(HttpsURLConnection)new URL(MASTER).openConnection();
    c.setConnectTimeout(15000);c.setReadTimeout(30000);c.setInstanceFollowRedirects(false);
    try{if(c.getResponseCode()!=200)throw new IOException("Instrument master unavailable");
      try(JsonReader r=new JsonReader(new InputStreamReader(new GZIPInputStream(c.getInputStream()),"UTF-8"))){
        r.beginArray();int count=0;long now=System.currentTimeMillis();
-       while(r.hasNext()){if(++count>500000)throw new IOException("Master too large");String seg="",type="",key="",sym="";long expiry=0;
+       while(r.hasNext()){if(++count>500000)throw new IOException("Master too large");String seg="",type="",key="",sym="",instrumentKey="",name="";long expiry=0;
          r.beginObject();while(r.hasNext()){String n=r.nextName();switch(n){
-           case "segment":seg=r.nextString();break;case "instrument_type":type=r.nextString();break;
+           case "instrument_key":if(r.peek()==android.util.JsonToken.STRING)instrumentKey=r.nextString();else r.skipValue();break;case "name":if(r.peek()==android.util.JsonToken.STRING)name=r.nextString();else r.skipValue();break;case "segment":seg=r.nextString();break;case "instrument_type":type=r.nextString();break;
            case "underlying_key": if(r.peek()==android.util.JsonToken.STRING)key=r.nextString();else r.skipValue();break;
            case "underlying_symbol":if(r.peek()==android.util.JsonToken.STRING)sym=r.nextString();else r.skipValue();break;
            case "expiry":if(r.peek()==android.util.JsonToken.NUMBER)expiry=r.nextLong();else r.skipValue();break;default:r.skipValue();
          }}r.endObject();
+         if(seg.equals("NSE_EQ")&&instrumentKey.startsWith("NSE_EQ|")&&!name.isEmpty())companyNames.put(instrumentKey,name);
          if(seg.equals("NSE_FO")&&(type.equals("CE")||type.equals("PE"))&&expiry>now&&(key.startsWith("NSE_EQ|")||key.startsWith("NSE_INDEX|"))&&!sym.isEmpty())u.put(key,sym);
        }r.endArray();
      }
@@ -38,7 +40,7 @@ final class Research {
  static long parseTime(String value){try{if(value.matches("[0-9]{13}"))return Long.parseLong(value);return OffsetDateTime.parse(value).toInstant().toEpochMilli();}catch(Exception e){return 0;}}
  static JSONObject run(Vault v,Progress p)throws Exception{return run(v,p,false);}
  static JSONObject run(Vault v,Progress p,boolean full)throws Exception{
-   p.update("Discovering active F&O instruments");Map<String,String> u=universe();List<String> keys=new ArrayList<>(u.keySet());List<JSONObject> rows=new ArrayList<>();Upstox api=new Upstox(v);
+   p.update("Discovering active F&O instruments");Map<String,String> companyNames=new HashMap<>();Map<String,String> u=universe(companyNames);List<String> keys=new ArrayList<>(u.keySet());List<JSONObject> rows=new ArrayList<>();Upstox api=new Upstox(v);
    int received=0;String error="";long start=System.currentTimeMillis();
    for(int i=0;i<keys.size();i+=100){p.update("Market quotes "+i+" / "+keys.size());
      try{JSONObject d=data(api.request("market_quotes",Collections.singletonMap("instrument_keys",String.join(",",keys.subList(i,Math.min(i+100,keys.size()))))));
@@ -55,7 +57,7 @@ final class Research {
    if(!nk.isEmpty()){p.update("Reading news for "+nk.size()+" equity movers");
      try{JSONObject wrapper=api.request("news",Collections.singletonMap("instrument_keys",String.join(",",nk)));JSONObject d=data(wrapper);Set<String> links=new HashSet<>();Iterator<String> it=d.keys();List<JSONObject> articles=new ArrayList<>();
        while(it.hasNext()){String k=it.next();JSONArray a=d.optJSONArray(k);if(a==null||!nk.contains(k))continue;for(int j=0;j<a.length();j++){JSONObject n=a.optJSONObject(j);if(n==null)continue;String link=n.optString("article_link");long ts=n.optLong("published_time");if(link.isEmpty()||ts<=0||ts>System.currentTimeMillis()||!links.add(k+"|"+link))continue;
-         articles.add(new JSONObject().put("key",k).put("symbol",u.get(k)).put("heading",n.optString("heading")).put("summary",n.optString("summary")).put("published_time",ts).put("article_link",link));
+         articles.add(new JSONObject().put("key",k).put("symbol",u.get(k)).put("company_name",companyNames.getOrDefault(k,"")).put("heading",n.optString("heading")).put("summary",n.optString("summary")).put("published_time",ts).put("article_link",link));
        }}articles.sort((a,b)->Long.compare(b.optLong("published_time"),a.optLong("published_time")));for(JSONObject a:articles)news.put(a);
        newsStatus="Provider news: first page, "+nk.size()+" equity keys; not exhaustive";
      }catch(Exception ex){newsStatus="News unavailable; check token entitlement or response";}
