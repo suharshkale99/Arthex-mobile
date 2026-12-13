@@ -2,7 +2,7 @@ name: Signed ARTHEX candidate
 on:
   workflow_dispatch:
   push:
-    branches: ['feature/v0.3.0-intelligence']
+    branches: ['feature/v0.3.1-paper-trading']
 permissions:
   contents: read
 concurrency:
@@ -44,6 +44,7 @@ jobs:
         env:
           KEYSTORE: ${{ secrets.ARTHEX_KEYSTORE_B64 }}
           PASSWORD: ${{ secrets.ARTHEX_KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           umask 077
@@ -58,16 +59,22 @@ jobs:
           mkdir -p release
           "$B/apksigner" sign --ks "$K" --ks-key-alias arthex --ks-pass env:PASSWORD --key-pass env:PASSWORD --out release/signed.apk "$RUNNER_TEMP/aligned.apk"
           "$B/apksigner" verify --verbose release/signed.apk
+          gh release download v0.3.0 --repo suharshkale99/Arthex-mobile --pattern arthex-5.apk --dir "$RUNNER_TEMP"
+          "$B/apksigner" verify --print-certs "$RUNNER_TEMP/arthex-5.apk" > "$RUNNER_TEMP/baseline.txt"
+          "$B/apksigner" verify --print-certs release/signed.apk > "$RUNNER_TEMP/candidate.txt"
+          OLD_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/baseline.txt" | head -n1)
+          NEW_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/candidate.txt" | head -n1)
+          test -n "$OLD_CERT" && test "$OLD_CERT" = "$NEW_CERT"
           "$B/aapt" dump badging release/signed.apk > release/package.txt
           CODE=$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" release/package.txt)
           VERSION=$(sed -n "s/^package:.*versionName='\([0-9.]*\)'.*/\1/p" release/package.txt)
-          test -n "$CODE" && test -n "$VERSION"
+          test "$CODE" = "8" && test "$VERSION" = "0.3.1"
           mv release/signed.apk "release/arthex-$CODE.apk"
           printf '%s\n' "$VERSION" > release/version.txt
           printf '%s\n' "$CODE" > release/code.txt
       - uses: actions/upload-artifact@v4
         if: steps.config.outputs.ready == 'true'
         with:
-          name: ARTHEX-v0.3.0-signed-candidate
+          name: ARTHEX-v0.3.1-build8-signed-testing-candidate
           path: release/arthex-*.apk
           if-no-files-found: error
