@@ -45,9 +45,15 @@ public class MainActivity extends Activity {
    action(body,"Start paper session",()->{if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},51);startForegroundService(new Intent(this,PaperService.class));},true);
    action(body,"Stop paper session",()->{stopService(new Intent(this,PaperService.class));render();},false);
    action(body,"Refresh positions",()->render(),false);
-   try(PaperLedger ledger=new PaperLedger(this)){JSONObject p=ledger.active();LinearLayout c=card(body);
+   try(PaperLedger ledger=new PaperLedger(this)){JSONObject summary=ledger.summary();LinearLayout stats=card(body);
+    label(stats,"Available paper cash ₹"+number(summary.getDouble("cash")),20,INK,true);
+    double pnl=summary.getDouble("realized_pnl");label(stats,"Realized P&L ₹"+number(pnl),20,pnl>=0?TEAL:RED,true);
+    label(stats,"Closed trades "+summary.getInt("closed")+" • wins "+summary.getInt("wins")+" • estimated ₹200 round-trip costs",12,MUTED,false);
+    JSONObject p=ledger.active();LinearLayout c=card(body);
     label(c,p==null?"No open paper position":p.getString("name"),18,INK,true);
     if(p!=null){label(c,"Entry ₹"+number(p.getDouble("entry_ask"))+" • lot "+p.getInt("lot"),14,INK,false);label(c,"Stop ₹"+number(p.getDouble("stop"))+" • target ₹"+number(p.getDouble("target")),14,MUTED,false);label(c,"Exit deadline "+Instant.ofEpochMilli(p.getLong("deadline_ms")).atZone(Upstox.IST),12,BLUE,false);if(System.currentTimeMillis()>=p.getLong("deadline_ms"))label(c,"CRITICAL • unresolved exit",14,RED,true);}
+   JSONArray h=summary.getJSONArray("history");label(body,"Today's closed positions",19,INK,true);
+    for(int i=0;i<h.length();i++){JSONObject x=h.getJSONObject(i);LinearLayout item=card(body);double gain=x.getDouble("pnl");label(item,x.getString("name")+" • "+x.getString("reason"),16,INK,true);label(item,"₹"+number(x.getDouble("entry"))+" → ₹"+number(x.getDouble("exit"))+" • lot "+x.getInt("lot"),13,MUTED,false);label(item,"Net estimated P&L ₹"+number(gain),15,gain>=0?TEAL:RED,true);label(item,Instant.ofEpochMilli(x.getLong("exit_ms")).atZone(Upstox.IST).toString(),11,MUTED,false);}
    }catch(Exception e){label(body,"Position database unavailable",14,RED,true);}
  }
  void renderRejected(){
