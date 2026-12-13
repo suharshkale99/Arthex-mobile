@@ -1,0 +1,65 @@
+name: Promote verified ARTHEX v0.3.1
+on:
+  push:
+    branches: ['release/v0.3.1-build8']
+    paths: ['.github/workflows/promote-v031.yml']
+  workflow_dispatch:
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: arthex-promote-v031
+  cancel-in-progress: false
+jobs:
+  promote:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: suharshkale99/Arthex-mobile
+    steps:
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'build-tools;35.0.0'
+      - name: Verify and publish the exact device-tested candidate
+        run: |
+          set -euo pipefail
+          SHA=3a19dba1afe8846f9ebba25aa52d52779a17eaf1
+          RUN=49125298576
+          ID=16681079789
+          gh api "repos/$GH_REPO/actions/runs/$RUN" | jq -e --arg sha "$SHA" '.head_sha == $sha and .conclusion == "success"' >/dev/null
+          gh api "repos/$GH_REPO/actions/artifacts/$ID" | jq -e --arg sha "$SHA" '.expired == false and .workflow_run.head_sha == $sha and .workflow_run.id == 49125298576 and .digest == "sha256:de91e598dc65d65b93d6595cd7171c55ee8f9cfdc7c3a984f077f406f796642a"' >/dev/null
+          mkdir -p candidate baseline
+          curl --fail --silent --show-error --location -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$GH_REPO/actions/artifacts/$ID/zip" -o candidate.zip
+          printf '%s  %s\n' 'de91e598dc65d65b93d6595cd7171c55ee8f9cfdc7c3a984f077f406f796642a' candidate.zip | sha256sum -c -
+          unzip -q candidate.zip -d candidate
+          test -f candidate/arthex-8.apk
+          gh release download v0.3.0 --pattern arthex-5.apk --dir baseline
+          B="$ANDROID_HOME/build-tools/35.0.0"
+          "$B/apksigner" verify --print-certs candidate/arthex-8.apk > candidate-cert.txt
+          "$B/apksigner" verify --print-certs baseline/arthex-5.apk > baseline-cert.txt
+          OLD=$(sed -n 's/.*certificate SHA-256 digest: //p' baseline-cert.txt | head -n1)
+          NEW=$(sed -n 's/.*certificate SHA-256 digest: //p' candidate-cert.txt | head -n1)
+          test -n "$OLD" && test "$OLD" = "$NEW"
+          "$B/aapt" dump badging candidate/arthex-8.apk > package.txt
+          grep -F "name='com.arthex.bridge' versionCode='8' versionName='0.3.1'" package.txt
+          if gh release view v0.3.1 >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite."
+            exit 1
+          fi
+          cat > notes.md <<'EOF'
+          ## ARTHEX Mobile v0.3.1 — Build 8
+          Signed testing release; identical APK to the device-tested candidate.
+
+          - Automatic paper-only scanner and persistent paper ledger.
+          - Mandatory evidence gates and separate optional research confidence.
+          - Rejected candidates with contract, time and reason.
+          - Session status, notification test and market-closed feedback.
+          - Historical scan persistence and same-day session recovery on reopen.
+          - Automated tests and eight user-reported device checks passed.
+
+          **Live-market acceptance remains pending.** No real orders; no forced trades. Locked-screen monitoring, actual live evidence access, simulated fills and exit reconciliation must still be validated. This is a pre-release, not a stable production release.
+
+          Existing Build 8 users do not need to reinstall. Stable in-app update discovery excludes pre-releases.
+          EOF
+          gh release create v0.3.1 candidate/arthex-8.apk --target "$SHA" --title "ARTHEX v0.3.1 (Build 8 — live testing)" --notes-file notes.md --prerelease --latest=false
+          gh release view v0.3.1 --json url,tagName,isPrerelease,assets
