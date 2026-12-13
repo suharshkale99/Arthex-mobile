@@ -26,10 +26,13 @@ final class PaperRunner {
     for(int i=0;i<rows.length();i++){
      JSONObject row=rows.getJSONObject(i);if(!row.has("considered_ms"))continue;
      JSONArray reasons=row.optJSONArray("validation_reasons");JSONObject option=row.optJSONObject("option");
-     if(!auto||!"PASS".equals(row.optString("validation"))||reasons==null||reasons.length()!=0||option==null)continue;
+     if(!"PASS".equals(row.optString("validation"))||reasons==null||reasons.length()!=0||option==null)continue;
+     if(!auto){row.put("paper_not_attempted",true);continue;}
      String verdict;
      try{
-      if(!"QUOTES COMPLETE".equals(report.optString("status"))||!report.optString("error").isEmpty())throw new java.io.IOException("Market coverage incomplete");
+      if(!report.optString("error").isEmpty()||report.optJSONObject("intelligence")==null||report.optJSONObject("intelligence").optBoolean("halted")&&report.optJSONObject("intelligence").optInt("technical_completed")==0)throw new java.io.IOException("Provider scan blocked");
+      JSONObject exchange=row.getJSONObject("exchange_evidence");JSONArray restrictionReasons=new JSONArray();NseEvidence.reasons(exchange,row,restrictionReasons,LocalDate.now(Upstox.IST),System.currentTimeMillis());
+      if(restrictionReasons.length()>0){for(int j=0;j<restrictionReasons.length();j++)reasons.put(restrictionReasons.getString(j));continue;}
       JSONObject session=EvidenceGate.session(api);
       JSONObject underlying=quote(api,row.getString("key"));JSONObject q=quote(api,option.getString("instrument_key"));
       long now=System.currentTimeMillis();double spot=underlying.optDouble("last_price"),trigger=row.optDouble("trigger"),invalid=row.optDouble("invalidation");String side=row.optString("side");int lot=option.getInt("lot");
@@ -38,7 +41,7 @@ final class PaperRunner {
       if(buy.optLong("quantity")<lot||sell.optLong("quantity")<lot)throw new java.io.IOException("Insufficient current market depth");
       if(!LocalDate.parse(option.getString("expiry")).isAfter(LocalDate.now(Upstox.IST)))throw new java.io.IOException("Expiry unsuitable");
       verdict=ledger.enter(report.getLong("started_ms")+":"+option.getString("instrument_key"),option.getString("instrument_key"),option.getString("symbol"),sell.getDouble("price"),buy.getDouble("price"),lot,Research.quoteTime(q),now,session.optLong("start"),session.optLong("end"),session.optBoolean("broker_session_open"),true);
-     }catch(Exception e){verdict="Entry refresh failed or unverified";}
+     }catch(java.io.IOException e){verdict=e.getMessage()==null?"Entry refresh failed":e.getMessage();}catch(Exception e){verdict="Entry refresh failed or unverified";}
      if("PAPER_ENTRY".equals(verdict)){row.put("paper_entered",true);progress.update("PAPER ENTRY • "+option.optString("symbol"));}
      else reasons.put(verdict);
     }
