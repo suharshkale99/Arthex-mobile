@@ -30,6 +30,13 @@ final class PaperLedger extends SQLiteOpenHelper {
    db.insertOrThrow("positions",null,v);db.setTransactionSuccessful();return "PAPER_ENTRY";
   }finally{db.endTransaction();}
  }
+ JSONObject summary()throws JSONException{
+  SQLiteDatabase db=getReadableDatabase();String date=day(System.currentTimeMillis());JSONArray history=new JSONArray();double net=0;int closed=0,wins=0;
+  try(Cursor c=db.rawQuery("SELECT name,entry_ms,exit_ms,entry_ask,exit_bid,lot,costs,pnl,exit_reason FROM positions WHERE day=? AND exit_ms IS NOT NULL ORDER BY exit_ms DESC",new String[]{date})){
+   while(c.moveToNext()){double result=c.getDouble(7);net+=result;closed++;if(result>0)wins++;if(history.length()<250)history.put(new JSONObject().put("name",c.getString(0)).put("entry_ms",c.getLong(1)).put("exit_ms",c.getLong(2)).put("entry",c.getDouble(3)).put("exit",c.getDouble(4)).put("lot",c.getInt(5)).put("estimated_costs",c.getDouble(6)).put("pnl",result).put("reason",c.getString(8)));}
+  }
+  return new JSONObject().put("cash",available(db,date)).put("realized_pnl",net).put("closed",closed).put("wins",wins).put("history",history);
+ }
  JSONObject active()throws JSONException{
   try(Cursor c=getReadableDatabase().rawQuery("SELECT id,instrument,name,entry_ms,deadline_ms,entry_ask,lot,stop,target FROM positions WHERE exit_ms IS NULL LIMIT 1",null)){
    if(!c.moveToFirst())return null;
