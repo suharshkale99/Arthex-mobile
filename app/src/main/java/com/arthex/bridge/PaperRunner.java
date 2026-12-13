@@ -16,6 +16,10 @@ final class PaperRunner {
  static JSONObject scan(Context context,Research.Progress progress,boolean full,boolean auto)throws Exception{
   if(!SCAN.tryLock())throw new java.io.IOException("Another market scan is active");
   try{
+   if(auto){
+    JSONArray holidays=(JSONArray)Intelligence.payload(new Upstox(new Vault(context)),"market_holidays",Collections.emptyMap());
+    if(EvidenceGate.brokerHolidayClosed(holidays,LocalDate.now(Upstox.IST)))throw new java.io.IOException("Broker holiday calendar reports NFO closed");
+   }
    JSONObject report=Research.run(new Vault(context),progress,full);
    JSONArray rows=report.getJSONArray("rows");Upstox api=new Upstox(new Vault(context));
    try(PaperLedger ledger=new PaperLedger(context);PaperAudit audit=new PaperAudit(context)){
