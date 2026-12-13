@@ -1,0 +1,106 @@
+name: Signed ARTHEX v0.3.2 release
+on:
+  workflow_dispatch:
+  push:
+    branches: ['feature/ui-ux-refresh']
+    paths: ['.github/workflows/release-ui.yml']
+permissions:
+  contents: write
+concurrency:
+  group: arthex-release-v032
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check signing configuration
+        id: config
+        env:
+          KEYSTORE: ${{ secrets.ARTHEX_KEYSTORE_B64 }}
+          PASSWORD: ${{ secrets.ARTHEX_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -z "$KEYSTORE" ] || [ -z "$PASSWORD" ]; then
+            echo "::error::Signing not configured."
+            exit 1
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v4
+        if: steps.config.outputs.ready == 'true'
+      - uses: actions/setup-java@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        if: steps.config.outputs.ready == 'true'
+        with:
+          packages: 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          gradle-version: '8.9'
+      - name: Build, sign and verify
+        if: steps.config.outputs.ready == 'true'
+        env:
+          KEYSTORE: ${{ secrets.ARTHEX_KEYSTORE_B64 }}
+          PASSWORD: ${{ secrets.ARTHEX_KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          umask 077
+          K="$RUNNER_TEMP/arthex-release.p12"
+          trap 'rm -f "$K"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$K"
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          bash tests/test.sh
+          gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease
+          B="$ANDROID_HOME/build-tools/35.0.0"
+          "$B/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          mkdir -p release
+          "$B/apksigner" sign --ks "$K" --ks-key-alias arthex --ks-pass env:PASSWORD --key-pass env:PASSWORD --out release/signed.apk "$RUNNER_TEMP/aligned.apk"
+          "$B/apksigner" verify --verbose release/signed.apk
+          gh release download v0.3.0 --repo suharshkale99/Arthex-mobile --pattern arthex-5.apk --dir "$RUNNER_TEMP"
+          "$B/apksigner" verify --print-certs "$RUNNER_TEMP/arthex-5.apk" > "$RUNNER_TEMP/baseline.txt"
+          "$B/apksigner" verify --print-certs release/signed.apk > "$RUNNER_TEMP/candidate.txt"
+          OLD_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/baseline.txt" | head -n1)
+          NEW_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/candidate.txt" | head -n1)
+          test -n "$OLD_CERT" && test "$OLD_CERT" = "$NEW_CERT"
+          "$B/aapt" dump badging release/signed.apk > release/package.txt
+          CODE=$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" release/package.txt)
+          VERSION=$(sed -n "s/^package:.*versionName='\([0-9.]*\)'.*/\1/p" release/package.txt)
+          test "$CODE" = "9" && test "$VERSION" = "0.3.2"
+          mv release/signed.apk "release/arthex-$CODE.apk"
+          printf '%s\n' "$VERSION" > release/version.txt
+          printf '%s\n' "$CODE" > release/code.txt
+      - uses: actions/upload-artifact@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          name: ARTHEX-v0.3.2-build9-signed
+          path: release/arthex-*.apk
+          if-no-files-found: error
+      - name: Publish signed UI update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if gh release view v0.3.2 >/dev/null 2>&1; then
+            echo "Release exists; refusing overwrite."
+            exit 1
+          fi
+          cat > notes.md <<'EOF'
+          ## ARTHEX v0.3.2 — Build 9
+          UI refresh for user testing. Not yet live-market accepted.
+
+          - Icon-only footer with selected state and accessible labels.
+          - Compact stock and news cards; tap for scrollable details.
+          - News filter by symbol or company name, where available.
+          - Shorter page text and grey disabled controls.
+          - Retains v0.3.1 paper-trading rules, local ledger, rejection history and saved scans.
+
+          Automated tests and signing must pass before publication. Device UI and live-market testing remain pending.
+          No real-money orders. No mandatory risk gates removed.
+          Published to the latest channel at the user's request for in-app updates.
+          EOF
+          gh release create v0.3.2 release/arthex-9.apk --target "$GITHUB_SHA" --title "ARTHEX v0.3.2 — UI refresh (testing)" --notes-file notes.md --latest
+          gh release view v0.3.2 --json tagName,url,assets
