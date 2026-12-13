@@ -5,6 +5,14 @@ import org.json.*;
 /** Independent second pass over evidence; never approves trades in this research build. */
 final class EvidenceGate {
  static boolean regularSession(long now,long start,long end){return start>0&&end>start&&now>=start&&now<end&&Instant.ofEpochMilli(now).atZone(Upstox.IST).toLocalTime().isBefore(LocalTime.of(15,0));}
+ static boolean brokerHolidayClosed(JSONArray holidays,LocalDate day)throws JSONException{
+   for(int i=0;i<holidays.length();i++){JSONObject h=holidays.getJSONObject(i);
+    if(!day.toString().equals(h.getString("date")))continue;
+    JSONArray closed=h.getJSONArray("closed_exchanges");
+    for(int j=0;j<closed.length();j++)if("NFO".equals(closed.getString(j))||"NSE_FO".equals(closed.getString(j)))return true;
+   }
+   return false;
+ }
  static JSONObject session(Upstox api)throws Exception{
    JSONObject status=(JSONObject)Intelligence.payload(api,"market_status",Collections.emptyMap());
    LocalDate date=LocalDate.now(Upstox.IST);
