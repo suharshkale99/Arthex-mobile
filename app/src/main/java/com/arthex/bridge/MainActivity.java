@@ -13,7 +13,7 @@ import java.util.concurrent.*;
 import org.json.*;
 public class MainActivity extends Activity {
  static final int BG=0xff08111f,PANEL=0xff111f31,INK=0xffedf5ff,MUTED=0xff9aacbf,TEAL=0xff45e3bc,RED=0xffff7c8c,BLUE=0xff87aaff;
- LinearLayout root,body,nav; TextView live; JSONObject report; String page="Overview"; boolean busy; final ExecutorService worker=Executors.newSingleThreadExecutor();
+ LinearLayout root,body,nav; TextView live; JSONObject report; String page="Overview"; boolean busy,cacheReading,restored; long seenRevision=-1; String scanError=""; final ExecutorService worker=Executors.newSingleThreadExecutor();
  int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  GradientDrawable bg(int c,int radius){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));return d;}
  TextView label(LinearLayout parent,String s,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextColor(color);v.setTextSize(size);v.setPadding(0,dp(3),0,dp(3));if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);parent.addView(v);return v;}
@@ -25,11 +25,17 @@ public class MainActivity extends Activity {
    label(root,"ARTHEX   /   MARKET INTELLIGENCE",20,INK,true);live=label(root,"PRIVATE  •  PAPER RESEARCH ONLY",12,TEAL,true);
    ScrollView scroll=new ScrollView(this);body=new LinearLayout(this);body.setOrientation(1);scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
    nav=new LinearLayout(this);root.addView(nav);render();
+   restoreScan();recoverSession();
  }
  void render(){body.removeAllViews();nav.removeAllViews();for(String n:new String[]{"Overview","Scanner","Paper","Rejected","News","Settings"}){Button b=new Button(this);b.setAllCaps(false);b.setText(n);b.setTextSize(12);b.setTextColor(n.equals(page)?TEAL:MUTED);b.setBackgroundColor(BG);nav.addView(b,new LinearLayout.LayoutParams(0,dp(52),1));b.setOnClickListener(v->{page=n;render();});}
    if(page.equals("Paper")){renderPaper();return;}
    if(page.equals("Rejected")){renderRejected();return;}
    if(page.equals("Settings")){label(body,"Provider & security",24,INK,true);LinearLayout c=card(body);label(c,"Upstox • encrypted local token",17,INK,true);label(c,"No GitHub market-data uploads. No order routes. Existing token retained if installed as a compatible update.",13,MUTED,false);action(c,"Open provider diagnostics",()->startActivity(new Intent(this,DiagnosticsActivity.class)),true);LinearLayout u=card(body);label(u,"Software updates",18,INK,true);label(u,"Private GitHub Releases • signed APKs",13,MUTED,false);action(u,"Check for app updates",()->startActivity(new Intent(this,UpdateActivity.class)),true);return;}
+   if((page.equals("Overview")||page.equals("Scanner")||page.equals("News"))&&report!=null){
+     long stamp=report.optLong("saved_ms",report.optLong("completed_ms",0));String when=stamp>0?Instant.ofEpochMilli(stamp).atZone(Upstox.IST).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss"))+" IST":report.optString("as_of");
+     label(body,(restored?"SAVED SNAPSHOT • HISTORICAL":"LAST SCAN SNAPSHOT")+" • "+when+" — not live; fresh validation required for entries",12,BLUE,true);
+   }
+   if(!scanError.isEmpty()&&(page.equals("Overview")||page.equals("Scanner")))label(body,scanError,12,RED,true);
    if(page.equals("News")){label(body,"Market brief",26,INK,true);label(body,report==null?"Run a scan to retrieve news.":report.optString("news_status"),13,MUTED,false);JSONArray news=report==null?null:report.optJSONArray("news");if(news!=null)for(int i=0;i<news.length();i++){JSONObject n=news.optJSONObject(i);LinearLayout c=card(body);label(c,n.optString("symbol")+"  /  UPSTOX",12,TEAL,true);label(c,n.optString("heading"),17,INK,true);label(c,n.optString("summary"),14,MUTED,false);label(c,Instant.ofEpochMilli(n.optLong("published_time")).atZone(Upstox.IST).toString(),11,MUTED,false);}return;}
    if(page.equals("Overview")){label(body,"Your research desk",26,INK,true);LinearLayout c=card(body);label(c,"DAILY PAPER ALLOCATION",12,MUTED,true);label(c,"₹20,000",38,TEAL,true);label(c,"₹6,000 planned stop-risk ceiling  •  1 position max",13,MUTED,false);label(c,"Paper session available • mandatory evidence gates apply",13,BLUE,true);
      LinearLayout s=card(body);label(s,"Market coverage",19,INK,true);label(s,report==null?"— / —":report.optInt("received")+" / "+report.optInt("universe"),30,INK,true);label(s,report==null?"Not scanned yet":report.optString("status")+" • "+report.optString("as_of"),12,MUTED,false);
@@ -40,14 +46,32 @@ public class MainActivity extends Activity {
  }
  private TextView paperStatus,paperNotifications;
  private final Handler paperUi=new Handler(Looper.getMainLooper());
- private final Runnable paperTick=new Runnable(){public void run(){refreshPaperStatus();paperUi.postDelayed(this,1000);}};
+ private final Runnable paperTick=new Runnable(){public void run(){refreshPaperStatus();restoreScan();paperUi.postDelayed(this,1000);}};
  @Override protected void onResume(){super.onResume();paperUi.removeCallbacks(paperTick);paperUi.post(paperTick);}
  @Override protected void onPause(){paperUi.removeCallbacks(paperTick);super.onPause();}
+ private void restoreScan(){
+  if(cacheReading||busy||worker.isShutdown())return;
+  ScanStore store=new ScanStore(this);long revision=store.revision();
+  if(revision==seenRevision)return;
+  cacheReading=true;
+  worker.submit(()->{try{JSONObject saved=store.load();runOnUiThread(()->{cacheReading=false;seenRevision=revision;if(isFinishing()||isDestroyed()||busy)return;if(saved!=null){report=saved;restored=true;if(page.equals("Overview")||page.equals("Scanner")||page.equals("News"))render();}});}
+   catch(Exception e){runOnUiThread(()->{cacheReading=false;seenRevision=revision;scanError="Saved scan unavailable — run a fresh scan";if(!isFinishing()&&!isDestroyed()&&(page.equals("Overview")||page.equals("Scanner")))render();});}});
+ }
+ private void recoverSession(){
+  PaperSessionStore saved=new PaperSessionStore(this);
+  if(PaperService.running)return;
+  if(saved.shouldResume(ZonedDateTime.now(Upstox.IST))){
+   try{PaperService.setState("Recovering today’s previously started session — awaiting confirmation");startForegroundService(new Intent(this,PaperService.class));}
+   catch(Exception e){PaperService.setState("Session recovery failed — tap Start paper session");}
+  }else if(!saved.lastState().isEmpty()){
+   PaperService.setState("Previous session: "+saved.lastState()+" — not running");
+  }
+ }
  private boolean notificationsAllowed(){return getSystemService(NotificationManager.class).areNotificationsEnabled();}
  private void refreshPaperStatus(){
   if(!"Paper".equals(page)||paperStatus==null)return;
   String state=PaperService.state;
-  if(state.startsWith("Start requested")&&System.currentTimeMillis()-PaperService.stateAt>15000&&!PaperService.running)state="Start not confirmed — retry or check Android settings";
+  if((state.startsWith("Start requested")||state.startsWith("Recovering"))&&System.currentTimeMillis()-PaperService.stateAt>15000&&!PaperService.running)state="Start not confirmed — retry or check Android settings";
   String time=Instant.ofEpochMilli(PaperService.stateAt).atZone(Upstox.IST).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"));
   paperStatus.setText((PaperService.running?"SERVICE ACTIVE • ":"SERVICE INACTIVE • ")+state+"\nLast status: "+time+" IST");
   paperStatus.setTextColor(PaperService.running?TEAL:BLUE);
@@ -90,7 +114,7 @@ public class MainActivity extends Activity {
    label(body,"Automatic entries require mandatory checks PASS. Optional research gaps reduce confidence. No fabricated fills.",13,BLUE,false);
    action(body,"Start paper session",this::requestPaperStart,true);
    action(body,"Test notification",this::testPaperNotification,false);
-   action(body,"Stop paper session",()->{if(PaperService.running){startService(new Intent(this,PaperService.class).setAction("STOP"));Toast.makeText(this,"Stop requested",Toast.LENGTH_SHORT).show();}else{Toast.makeText(this,"No active paper session",Toast.LENGTH_SHORT).show();}refreshPaperStatus();},false);
+   action(body,"Stop paper session",()->{new PaperSessionStore(this).disarm();if(PaperService.running){startService(new Intent(this,PaperService.class).setAction("STOP"));Toast.makeText(this,"Stop requested",Toast.LENGTH_SHORT).show();}else{Toast.makeText(this,"No active paper session",Toast.LENGTH_SHORT).show();}refreshPaperStatus();},false);
    action(body,"Refresh positions",()->render(),false);
    try(PaperLedger ledger=new PaperLedger(this)){JSONObject summary=ledger.summary();LinearLayout stats=card(body);
     label(stats,"Available paper cash ₹"+number(summary.getDouble("cash")),20,INK,true);
@@ -120,6 +144,6 @@ public class MainActivity extends Activity {
    for(int i=0;i<3;i++){TextView v=new TextView(this);v.setText(values[i]);v.setTextColor(header?TEAL:INK);v.setTextSize(11);v.setPadding(dp(3),0,dp(3),0);if(header)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);row.addView(v,new LinearLayout.LayoutParams(0,-2,weights[i]));}
    parent.addView(row);View line=new View(this);line.setBackgroundColor(0xff304158);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
  }
- void scan(boolean full){if(busy)return;busy=true;live.setText("SCANNING • starting");render();worker.submit(()->{try{JSONObject r=PaperRunner.scan(this,m->runOnUiThread(()->live.setText(m)),full,false);runOnUiThread(()->{report=r;busy=false;live.setText("SCAN FINISHED • WATCH ONLY");render();});}catch(Exception e){runOnUiThread(()->{busy=false;report=null;live.setText("SCAN BLOCKED • "+(e instanceof java.io.IOException?e.getMessage():"check provider token or data"));render();});}});}
+ void scan(boolean full){if(busy)return;busy=true;scanError="";live.setText("SCANNING • starting");render();worker.submit(()->{try{JSONObject r=PaperRunner.scan(this,m->runOnUiThread(()->live.setText(m)),full,false);runOnUiThread(()->{busy=false;if(r.optBoolean("snapshot_saved")){report=r;restored=false;seenRevision=new ScanStore(this).revision();scanError="";}else{scanError="Latest scan not saved — "+r.optString("snapshot_error","empty or failed scan")+". Previous snapshot retained.";if(report==null)report=r;}live.setText("SCAN FINISHED • RESEARCH SNAPSHOT");render();});}catch(Exception e){runOnUiThread(()->{busy=false;scanError="Scan failed — previous snapshot retained";live.setText("SCAN BLOCKED • "+(e instanceof java.io.IOException?e.getMessage():"check provider token or data"));render();});}});}
  @Override protected void onDestroy(){paperUi.removeCallbacksAndMessages(null);worker.shutdownNow();super.onDestroy();}
 }
