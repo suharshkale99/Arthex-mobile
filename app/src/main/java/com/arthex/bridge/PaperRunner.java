@@ -30,7 +30,7 @@ final class PaperRunner {
      if(!auto){row.put("paper_not_attempted",true);continue;}
      String verdict;
      try{
-      if(!report.optString("error").isEmpty()||report.optJSONObject("intelligence")==null||report.optJSONObject("intelligence").optBoolean("halted")&&report.optJSONObject("intelligence").optInt("technical_completed")==0)throw new java.io.IOException("Provider scan blocked");
+      if(!report.optString("error").isEmpty()||report.optJSONObject("intelligence")==null||report.optJSONObject("intelligence").optBoolean("halted"))throw new java.io.IOException("Provider scan blocked");
       JSONObject exchange=row.getJSONObject("exchange_evidence");JSONArray restrictionReasons=new JSONArray();NseEvidence.reasons(exchange,row,restrictionReasons,LocalDate.now(Upstox.IST),System.currentTimeMillis());
       if(restrictionReasons.length()>0){for(int j=0;j<restrictionReasons.length();j++)reasons.put(restrictionReasons.getString(j));continue;}
       JSONObject session=EvidenceGate.session(api);
