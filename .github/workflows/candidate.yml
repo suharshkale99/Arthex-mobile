@@ -68,13 +68,13 @@ jobs:
           "$B/aapt" dump badging release/signed.apk > release/package.txt
           CODE=$(sed -n "s/^package:.*versionCode='\([0-9]*\)'.*/\1/p" release/package.txt)
           VERSION=$(sed -n "s/^package:.*versionName='\([0-9.]*\)'.*/\1/p" release/package.txt)
-          test "$CODE" = "6" && test "$VERSION" = "0.3.1"
+          test "$CODE" = "7" && test "$VERSION" = "0.3.1"
           mv release/signed.apk "release/arthex-$CODE.apk"
           printf '%s\n' "$VERSION" > release/version.txt
           printf '%s\n' "$CODE" > release/code.txt
       - uses: actions/upload-artifact@v4
         if: steps.config.outputs.ready == 'true'
         with:
-          name: ARTHEX-v0.3.1-signed-testing-candidate
+          name: ARTHEX-v0.3.1-build7-signed-testing-candidate
           path: release/arthex-*.apk
           if-no-files-found: error
