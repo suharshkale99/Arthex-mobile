@@ -84,7 +84,7 @@ final class Intelligence {
    return null;
  }
  static JSONObject enrich(Upstox api,List<JSONObject> rows,Research.Progress p,boolean full)throws Exception{
-   int attempted=0,technical=0,options=0,equities=0;boolean halted=false;
+   int attempted=0,technical=0,options=0,equities=0;boolean halted=false,providerHalted=false;
    List<JSONObject> selected=new ArrayList<>();
    for(JSONObject row:rows){String k=row.getString("key");if(full||k.startsWith("NSE_INDEX|")||equities<EQUITY_LIMIT){selected.add(row);if(k.startsWith("NSE_EQ|"))equities++;}}
    long deadline=android.os.SystemClock.elapsedRealtime()+480000;
@@ -107,9 +107,9 @@ final class Intelligence {
         .put("ema20",best.ema20).put("ema50",best.ema50).put("rsi",best.rsi).put("atr",best.atr).put("vwap",best.vwap).put("volume_ratio",best.volumeRatio).put("multi_timeframe",mt);
        if(mt.optInt("score")>=70&&mt.optString("verdict").equals("MULTI_TIMEFRAME_CONFIRMATION")){JSONObject option=select(api,key,mt.getString("side"),spot,day);if(option!=null){row.put("option",option);options++;}else row.put("research_reason","No contract passed provisional liquidity and capital/risk screen");}
        else row.put("research_reason","3m/5m/10m confirmation not aligned");
-     }catch(Exception ex){String msg=ex instanceof IOException?ex.getMessage():"Data unavailable or unexpected schema";row.put("research_reason",msg);if(ex instanceof InterruptedException)throw ex;if(msg.contains("HTTP 429")||msg.contains("HTTP 401")||msg.contains("HTTP 403"))halted=true;}
+     }catch(Exception ex){String msg=ex instanceof IOException?ex.getMessage():"Data unavailable or unexpected schema";row.put("research_reason",msg);if(ex instanceof InterruptedException)throw ex;if(msg.contains("HTTP 429")||msg.contains("HTTP 401")||msg.contains("HTTP 403")){halted=true;providerHalted=true;}}
    }
    rows.sort((a,b)->Integer.compare(b.optInt("technical_score",-1),a.optInt("technical_score",-1)));
-   return new JSONObject().put("selected",selected.size()).put("attempted",attempted).put("technical_completed",technical).put("contracts_screened_in",options).put("halted",halted).put("scope",full?"Full-scan mode: all fresh quoted underlyings targeted; coverage may be partial":"Quick scan: all quoted indices + up to 20 equity movers").put("scan_mode",full?"FULL":"QUICK").put("policy","Provisional technical score, 3% spread, Rs200 reserve, 35% stop/20% target scenario; not calibrated or approved for trading").put("verdict","WATCH ONLY — no calibrated probability, external catalyst corroboration or execution approval");
+   return new JSONObject().put("selected",selected.size()).put("attempted",attempted).put("technical_completed",technical).put("contracts_screened_in",options).put("halted",halted).put("provider_halted",providerHalted).put("scope",full?"Full-scan mode: all fresh quoted underlyings targeted; coverage may be partial":"Quick scan: all quoted indices + up to 20 equity movers").put("scan_mode",full?"FULL":"QUICK").put("policy","Provisional technical score, 3% spread, Rs200 reserve, 35% stop/20% target scenario; not calibrated or approved for trading").put("verdict","WATCH ONLY — no calibrated probability, external catalyst corroboration or execution approval");
  }
 }
