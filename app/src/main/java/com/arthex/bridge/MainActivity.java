@@ -38,12 +38,59 @@ public class MainActivity extends Activity {
    }else{label(body,"Market scanner",26,INK,true);label(body,"Technical watchlist • ranked by research score; unanalysed symbols follow. No trade approval.",13,MUTED,false);action(body,busy?"Scan running…":"Refresh scanner",()->scan(false),true);}
    JSONArray rows=report==null?null:report.optJSONArray("rows");if(rows!=null){label(body,page.equals("Overview")?"Leading movers":"Ranked underlyings",19,INK,true);for(int i=0;i<Math.min(rows.length(),page.equals("Overview")?5:rows.length());i++){JSONObject r=rows.optJSONObject(i);if(r==null)continue;LinearLayout c=card(body);double pct=r.optDouble("pct");label(c,String.format(Locale.ENGLISH,"%02d   %s",i+1,r.optString("symbol")),17,INK,true);label(c,"₹"+number(r.optDouble("last"))+"    "+(pct>=0?"+":"")+number(pct)+"%",22,pct>=0?TEAL:RED,true);if(r.has("technical_score")){label(c,r.optString("side")+" • "+r.optString("setup")+" • "+r.optInt("technical_score")+"/100",15,BLUE,true);label(c,"Trigger ₹"+number(r.optDouble("trigger"))+"   Invalidation ₹"+number(r.optDouble("invalidation")),13,INK,false);label(c,"Support zone ₹"+number(r.optDouble("support_zone_low"))+" – ₹"+number(r.optDouble("support_zone_high")),13,INK,false);label(c,"Resistance zone ₹"+number(r.optDouble("resistance_zone_low"))+" – ₹"+number(r.optDouble("resistance_zone_high")),13,INK,false);label(c,"Fib 38.2 / 50 / 61.8: "+number(r.optDouble("fib_382"))+" / "+number(r.optDouble("fib_50"))+" / "+number(r.optDouble("fib_618")),12,MUTED,false);label(c,"Fibonacci confluence "+(r.optBoolean("fib_confluence")?"YES":"NO")+" • MACD histogram "+number(r.optDouble("macd_histogram")),12,MUTED,false);label(c,"RSI "+number(r.optDouble("rsi"))+" • ATR "+number(r.optDouble("atr")),12,MUTED,false);}JSONObject o=r.optJSONObject("option");if(o!=null){label(c,o.optString("symbol")+" • "+o.optString("expiry"),15,TEAL,true);label(c,"Bid ₹"+number(o.optDouble("bid"))+" / Ask ₹"+number(o.optDouble("ask"))+" • lot "+o.optInt("lot"),13,INK,false);label(c,"Debit estimate ₹"+number(o.optDouble("debit_estimate"))+" • planned scenario risk ₹"+number(o.optDouble("planned_risk_estimate")),13,INK,false);label(c,"Unvalidated scenario: stop ₹"+number(o.optDouble("stop_scenario"))+" / target ₹"+number(o.optDouble("target_scenario")),12,BLUE,false);label(c,"Full premium exposure ₹"+number(o.optDouble("full_premium_exposure")),12,RED,false);label(c,"Option 5m • EMA9 ₹"+number(o.optDouble("premium_ema9"))+" • RSI5 "+number(o.optDouble("premium_rsi5"))+" • VWAP ₹"+number(o.optDouble("premium_vwap")),12,MUTED,false);label(c,"Option ATR5 ₹"+number(o.optDouble("premium_atr5"))+" • volume ratio "+number(o.optDouble("premium_volume_ratio")),12,MUTED,false);label(c,"Option quote "+o.optString("quote_timestamp")+" • candle "+o.optLong("premium_candle_timestamp"),11,MUTED,false);}else label(c,r.optString("research_reason","Technical analysis not performed"),12,MUTED,false);label(c,"Recent news: "+r.optInt("recent_news_count")+" • "+r.optString("sentiment","UNKNOWN")+" (unverified)",12,MUTED,false);if(r.has("sector"))label(c,"Sector: "+r.optString("sector")+(r.has("sector_median_pct")?" • sampled median "+number(r.optDouble("sector_median_pct"))+"% ("+r.optInt("sector_sample")+" names)":" • insufficient peer sample"),12,MUTED,false);JSONObject fin=r.optJSONObject("financials");if(fin!=null){JSONObject profit=fin.optJSONObject("net_profit");if(profit!=null)label(c,"Net profit ₹"+number(profit.optDouble("value_crore"))+" Cr • "+profit.optString("period")+(profit.has("yoy_pct")?" • YoY "+number(profit.optDouble("yoy_pct"))+"%":""),12,MUTED,false);}JSONArray ev=r.optJSONArray("corporate_events");if(ev!=null)for(int j=0;j<ev.length();j++){JSONObject event=ev.optJSONObject(j);if(event!=null)label(c,"Corporate action: "+event.optString("type")+" • "+event.optString("date"),12,BLUE,false);}JSONArray reasons=r.optJSONArray("validation_reasons");if(reasons!=null)for(int j=0;j<reasons.length();j++)label(c,"• "+reasons.optString(j),11,MUTED,false);JSONArray warnings=r.optJSONArray("research_warnings");if(warnings!=null)for(int j=0;j<warnings.length();j++)label(c,"Research gap: "+warnings.optString(j),11,MUTED,false);label(c,r.optString("validation","WATCH ONLY")+" • "+r.optString("timestamp"),11,MUTED,false);}}
  }
+ private TextView paperStatus,paperNotifications;
+ private final Handler paperUi=new Handler(Looper.getMainLooper());
+ private final Runnable paperTick=new Runnable(){public void run(){refreshPaperStatus();paperUi.postDelayed(this,1000);}};
+ @Override protected void onResume(){super.onResume();paperUi.removeCallbacks(paperTick);paperUi.post(paperTick);}
+ @Override protected void onPause(){paperUi.removeCallbacks(paperTick);super.onPause();}
+ private boolean notificationsAllowed(){return getSystemService(NotificationManager.class).areNotificationsEnabled();}
+ private void refreshPaperStatus(){
+  if(!"Paper".equals(page)||paperStatus==null)return;
+  String state=PaperService.state;
+  if(state.startsWith("Start requested")&&System.currentTimeMillis()-PaperService.stateAt>15000&&!PaperService.running)state="Start not confirmed — retry or check Android settings";
+  String time=Instant.ofEpochMilli(PaperService.stateAt).atZone(Upstox.IST).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"));
+  paperStatus.setText((PaperService.running?"SERVICE ACTIVE • ":"SERVICE INACTIVE • ")+state+"\\nLast status: "+time+" IST");
+  paperStatus.setTextColor(PaperService.running?TEAL:BLUE);
+  NotificationManager nm=getSystemService(NotificationManager.class);NotificationChannel channel=nm.getNotificationChannel("paper_alerts");
+  boolean allowed=notificationsAllowed()&&(channel==null||channel.getImportance()!=NotificationManager.IMPORTANCE_NONE);
+  paperNotifications.setText(allowed?"Notifications enabled":"Notifications blocked — enable in Android Settings");
+  paperNotifications.setTextColor(allowed?MUTED:RED);
+ }
+ private void requestPaperStart(){
+  if(PaperService.running){Toast.makeText(this,"Paper session already active",Toast.LENGTH_SHORT).show();return;}
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},51);return;}
+  startPaper();
+ }
+ private void startPaper(){
+  String closed=PaperService.closedReason(ZonedDateTime.now(Upstox.IST));
+  if(!closed.isEmpty()){PaperService.setState(closed);refreshPaperStatus();Toast.makeText(this,closed,Toast.LENGTH_LONG).show();return;}
+  try{PaperService.setState("Start requested — awaiting service confirmation");startForegroundService(new Intent(this,PaperService.class));Toast.makeText(this,"Start requested",Toast.LENGTH_SHORT).show();}
+  catch(Exception e){PaperService.setState("Start failed — Android did not allow service");Toast.makeText(this,PaperService.state,Toast.LENGTH_LONG).show();}
+  refreshPaperStatus();
+ }
+ private void testPaperNotification(){
+  if(Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},52);return;}
+  sendPaperTest();
+ }
+ private void sendPaperTest(){
+  NotificationManager nm=getSystemService(NotificationManager.class);
+  nm.createNotificationChannel(new NotificationChannel("paper_alerts","ARTHEX paper alerts",NotificationManager.IMPORTANCE_DEFAULT));
+  if(!notificationsAllowed()||nm.getNotificationChannel("paper_alerts").getImportance()==NotificationManager.IMPORTANCE_NONE){Toast.makeText(this,"Notifications blocked. Enable ARTHEX alerts in Android Settings.",Toast.LENGTH_LONG).show();refreshPaperStatus();return;}
+  nm.notify(33,new Notification.Builder(this,"paper_alerts").setSmallIcon(android.R.drawable.ic_menu_info_details).setContentTitle("ARTHEX notification test").setContentText("Test only — no paper session or trade started.").setAutoCancel(true).build());
+  Toast.makeText(this,"Test notification sent — check notification shade",Toast.LENGTH_LONG).show();refreshPaperStatus();
+ }
+ @Override public void onRequestPermissionsResult(int request,String[] permissions,int[] results){
+  super.onRequestPermissionsResult(request,permissions,results);
+  if(request==51){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)Toast.makeText(this,"Notifications denied — status remains visible in the Paper tab",Toast.LENGTH_LONG).show();startPaper();}
+  else if(request==52)sendPaperTest();
+ }
  void renderPaper(){
    label(body,"Paper trading",26,INK,true);label(body,"Paper only • ₹20,000 starting daily allocation • ₹6,000 planned risk",13,MUTED,false);
-   label(body,PaperService.state,14,TEAL,true);
+   paperStatus=label(body,PaperService.state,14,TEAL,true);paperNotifications=label(body,"Checking notification permissions",12,MUTED,false);refreshPaperStatus();
    label(body,"Automatic entries require mandatory checks PASS. Optional research gaps reduce confidence. No fabricated fills.",13,BLUE,false);
-   action(body,"Start paper session",()->{if(android.os.Build.VERSION.SDK_INT>=33&&checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS},51);startForegroundService(new Intent(this,PaperService.class));},true);
-   action(body,"Stop paper session",()->{stopService(new Intent(this,PaperService.class));render();},false);
+   action(body,"Start paper session",this::requestPaperStart,true);
+   action(body,"Test notification",this::testPaperNotification,false);
+   action(body,"Stop paper session",()->{if(PaperService.running){startService(new Intent(this,PaperService.class).setAction("STOP"));Toast.makeText(this,"Stop requested",Toast.LENGTH_SHORT).show();}else{Toast.makeText(this,"No active paper session",Toast.LENGTH_SHORT).show();}refreshPaperStatus();},false);
    action(body,"Refresh positions",()->render(),false);
    try(PaperLedger ledger=new PaperLedger(this)){JSONObject summary=ledger.summary();LinearLayout stats=card(body);
     label(stats,"Available paper cash ₹"+number(summary.getDouble("cash")),20,INK,true);
@@ -74,5 +121,5 @@ public class MainActivity extends Activity {
    parent.addView(row);View line=new View(this);line.setBackgroundColor(0xff304158);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
  }
  void scan(boolean full){if(busy)return;busy=true;live.setText("SCANNING • starting");render();worker.submit(()->{try{JSONObject r=PaperRunner.scan(this,m->runOnUiThread(()->live.setText(m)),full,false);runOnUiThread(()->{report=r;busy=false;live.setText("SCAN FINISHED • WATCH ONLY");render();});}catch(Exception e){runOnUiThread(()->{busy=false;report=null;live.setText("SCAN BLOCKED • "+(e instanceof java.io.IOException?e.getMessage():"check provider token or data"));render();});}});}
- @Override protected void onDestroy(){worker.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){paperUi.removeCallbacksAndMessages(null);worker.shutdownNow();super.onDestroy();}
 }
