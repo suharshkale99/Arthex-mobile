@@ -47,6 +47,9 @@ final class PaperRunner {
     }
     audit.record(report);
    }
+   report.put("completed_ms",System.currentTimeMillis());
+   try{boolean saved=new ScanStore(context).save(report,report.getLong("completed_ms"));report.put("snapshot_saved",saved);}
+   catch(Exception e){report.put("snapshot_saved",false).put("snapshot_error","Local snapshot could not be saved");}
    return report;
   }finally{SCAN.unlock();}
  }
