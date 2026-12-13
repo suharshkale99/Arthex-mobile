@@ -49,7 +49,7 @@ public class MainActivity extends Activity {
   String state=PaperService.state;
   if(state.startsWith("Start requested")&&System.currentTimeMillis()-PaperService.stateAt>15000&&!PaperService.running)state="Start not confirmed — retry or check Android settings";
   String time=Instant.ofEpochMilli(PaperService.stateAt).atZone(Upstox.IST).format(java.time.format.DateTimeFormatter.ofPattern("HH:mm:ss"));
-  paperStatus.setText((PaperService.running?"SERVICE ACTIVE • ":"SERVICE INACTIVE • ")+state+"\\nLast status: "+time+" IST");
+  paperStatus.setText((PaperService.running?"SERVICE ACTIVE • ":"SERVICE INACTIVE • ")+state+"\nLast status: "+time+" IST");
   paperStatus.setTextColor(PaperService.running?TEAL:BLUE);
   NotificationManager nm=getSystemService(NotificationManager.class);NotificationChannel channel=nm.getNotificationChannel("paper_alerts");
   boolean allowed=notificationsAllowed()&&(channel==null||channel.getImportance()!=NotificationManager.IMPORTANCE_NONE);
