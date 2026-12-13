@@ -23,6 +23,8 @@ final class EvidenceGate {
    return new JSONObject().put("broker_session_open",open).put("status",status.optString("status")).put("date",date.toString()).put("start",start).put("end",end).put("checked_at",now);
  }
  static void annotate(List<JSONObject> rows,JSONArray news,JSONObject session)throws Exception{
+   LocalDate day=LocalDate.now(Upstox.IST);
+   JSONObject exchange=NseEvidence.snapshot(day);
    long now=System.currentTimeMillis();
    for(JSONObject row:rows){
      JSONArray articles=new JSONArray();Set<String> titles=new HashSet<>();
@@ -55,8 +57,8 @@ final class EvidenceGate {
      if(articles.length()==0)reasons.put("No recent matched news evidence");
      if(("CE".equals(side)&&neg>0)||("PE".equals(side)&&pos>0))reasons.put("Conflicting headline flag; needs review");
      if(row.optString("key").startsWith("NSE_EQ|")){if(row.optJSONObject("financials")==null||row.optJSONObject("financials").length()==0)reasons.put("Fundamental data missing");if(!row.has("corporate_events"))reasons.put("Corporate action check missing");else if(row.getJSONArray("corporate_events").length()>0)reasons.put("Recent/upcoming corporate action needs review");}
-     reasons.put("Primary NSE calendar, restrictions, catalyst/fundamental and independent source checks not verified");
-     row.put("validation_reasons",reasons).put("validation","WATCH ONLY");
+     NseEvidence.reasons(exchange,row,reasons,day,now);
+     row.put("exchange_evidence",exchange).put("validation_reasons",reasons).put("validation",reasons.length()==0?"PASS":"WATCH ONLY");
    }
  }
 }
