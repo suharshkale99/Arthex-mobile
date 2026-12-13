@@ -17,15 +17,20 @@ public class NseEvidenceTest {
  }
  @Test public void datedBanCases()throws Exception{
   assertTrue(NseEvidence.parseBan("Date,Symbol\n14-Dec-2026,ABB",day).contains("ABB"));
+  assertTrue(NseEvidence.parseBan("SR NO,SYMBOL\n1,ABB",day).contains("ABB"));
+  assertTrue(NseEvidence.parseBan("SR NO,SYMBOL\n1,NIL",day).isEmpty());
   assertTrue(NseEvidence.parseBan("Date,Symbol\n14-Dec-2026,NIL",day).isEmpty());
   for(String bad:new String[]{"Date,Symbol\n11-Dec-2026,ABB","Symbol\nABB","Date,Symbol","<html>"}){
    try{NseEvidence.parseBan(bad,day);fail(bad);}catch(Exception expected){}
   }
  }
  @Test public void primaryEvidenceNeverSilentlyPasses()throws Exception{
-  long now=System.currentTimeMillis();JSONObject src=new JSONObject().put("day",day.toString()).put("checked_ms",now).put("calendar_verified",true).put("calendar_open",true).put("ban_verified",true).put("banned",new JSONArray().put("ABB"));
+  long now=System.currentTimeMillis();JSONObject src=new JSONObject().put("day",day.toString()).put("checked_ms",now).put("calendar_verified",true).put("calendar_open",true).put("ban_verified",true).put("banned",new JSONArray().put("ABB")).put("suspensions_verified",true).put("suspended",new JSONArray());
   JSONArray reasons=new JSONArray();NseEvidence.reasons(src,new JSONObject().put("key","NSE_EQ|INE123").put("symbol","ABB"),reasons,day,now);
   assertTrue(reasons.toString().contains("NSE F&O ban"));
-  assertTrue(reasons.toString().contains("corroboration"));
+  assertEquals(1,reasons.length());
+  JSONArray clear=new JSONArray();NseEvidence.reasons(src,new JSONObject().put("key","NSE_EQ|INE456").put("symbol","TCS"),clear,day,now);assertEquals(0,clear.length());
+  src.put("suspensions_verified",false);NseEvidence.reasons(src,new JSONObject().put("key","NSE_INDEX|Nifty 50"),clear,day,now);assertTrue(clear.toString().contains("suspended-instrument"));
+  src.put("suspensions_verified",true).put("suspended",new JSONArray().put("NSE_FO|123"));JSONArray blocked=new JSONArray();NseEvidence.reasons(src,new JSONObject().put("key","NSE_INDEX|Nifty 50").put("option",new JSONObject().put("instrument_key","NSE_FO|123")),blocked,day,now);assertTrue(blocked.toString().contains("Instrument suspended"));
  }
 }
