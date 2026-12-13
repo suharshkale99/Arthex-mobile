@@ -9,7 +9,8 @@ public class PaperService extends Service {
  static volatile String state="Stopped";
  static volatile boolean running=false;
  static volatile long stateAt=System.currentTimeMillis();
- private volatile String stopReason="Stopped";
+ private volatile String stopReason="Service interrupted — reopen app to recover today’s session";
+ private volatile boolean deliberateStop=false;
  static void setState(String s){state=s;stateAt=System.currentTimeMillis();}
  static String closedReason(ZonedDateTime now){
   DayOfWeek day=now.getDayOfWeek();if(day==DayOfWeek.SATURDAY||day==DayOfWeek.SUNDAY)return "Not started: weekend — regular NSE market closed";
@@ -26,18 +27,19 @@ public class PaperService extends Service {
   return new Notification.Builder(this,channel).setContentTitle("ARTHEX • paper only").setContentText(text).setStyle(new Notification.BigTextStyle().bigText(text)).setSmallIcon(android.R.drawable.ic_menu_info_details).setContentIntent(open).addAction(new Notification.Action.Builder(null,"Stop",stop).build()).setOngoing(ongoing).build();
  }
  private void status(String s,boolean alert){
-  if(!running)return;setState(s);NotificationManager nm=getSystemService(NotificationManager.class);nm.notify(31,notification(s,true,"paper_session"));
+  if(!running)return;setState(s);new PaperSessionStore(this).record(s,stateAt);NotificationManager nm=getSystemService(NotificationManager.class);nm.notify(31,notification(s,true,"paper_session"));
   if(alert&&!s.equals(lastAlert)){lastAlert=s;nm.notify(32,notification(s,false,"paper_alerts"));}
  }
  @Override public int onStartCommand(Intent intent,int flags,int id){
-  if(intent!=null&&"STOP".equals(intent.getAction())){stopReason="Stopped by user";stopSelf();return START_NOT_STICKY;}
+  if(intent!=null&&"STOP".equals(intent.getAction())){deliberateStop=true;new PaperSessionStore(this).disarm();stopReason="Stopped by user";stopSelf();return START_NOT_STICKY;}
   if(running)return START_NOT_STICKY;
   NotificationManager nm=getSystemService(NotificationManager.class);
   nm.createNotificationChannel(new NotificationChannel("paper_session","ARTHEX paper session",NotificationManager.IMPORTANCE_LOW));
   nm.createNotificationChannel(new NotificationChannel("paper_alerts","ARTHEX paper alerts",NotificationManager.IMPORTANCE_DEFAULT));
   startForeground(31,notification("Starting paper session",true,"paper_session"));running=true;
   String closed=closedReason(ZonedDateTime.now(Upstox.IST));
-  if(!closed.isEmpty()){stopReason=closed;status(closed,true);stopSelf();return START_NOT_STICKY;}
+  if(!closed.isEmpty()){deliberateStop=true;stopReason=closed;status(closed,true);stopSelf();return START_NOT_STICKY;}
+  new PaperSessionStore(this).arm(LocalDate.now(Upstox.IST));
   status("Paper session started — checking market hours and evidence",true);
   lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ARTHEX:paper");lock.acquire(8L*60*60*1000);
   scans=Executors.newSingleThreadScheduledExecutor();monitor=Executors.newSingleThreadScheduledExecutor();
@@ -54,11 +56,11 @@ public class PaperService extends Service {
    try{String result=PaperRunner.monitor(this);
     if(!"No open paper position".equals(result)&&!"HOLD".equals(result))status(result,!"WAITING_FOR_VALID_QUOTE".equals(result));
    }catch(Exception e){status("Monitor unavailable — no synthetic fill; check connection",true);}
-   if(!LocalTime.now(Upstox.IST).isBefore(LocalTime.of(15,0))){stopReason="Session ended at 3 PM IST — check for unresolved exits";ui.post(this::stopSelf);}
+   if(!LocalTime.now(Upstox.IST).isBefore(LocalTime.of(15,0))){deliberateStop=true;stopReason="Session ended at 3 PM IST — check for unresolved exits";ui.post(this::stopSelf);}
   },0,5,TimeUnit.SECONDS);
-  ui.postDelayed(()->{stopReason="Session timeout — check for unresolved exits";stopSelf();},8L*60*60*1000);
+  ui.postDelayed(()->{deliberateStop=true;stopReason="Session timeout — check for unresolved exits";stopSelf();},8L*60*60*1000);
   return START_NOT_STICKY;
  }
- @Override public void onDestroy(){running=false;setState(stopReason);ui.removeCallbacksAndMessages(null);if(scans!=null)scans.shutdownNow();if(monitor!=null)monitor.shutdownNow();if(lock!=null&&lock.isHeld())lock.release();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+ @Override public void onDestroy(){running=false;setState(stopReason);PaperSessionStore saved=new PaperSessionStore(this);if(deliberateStop)saved.disarm();saved.record(state,stateAt);ui.removeCallbacksAndMessages(null);if(scans!=null)scans.shutdownNow();if(monitor!=null)monitor.shutdownNow();if(lock!=null&&lock.isHeld())lock.release();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
  @Override public IBinder onBind(Intent i){return null;}
 }
