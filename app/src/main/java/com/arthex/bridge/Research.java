@@ -65,6 +65,6 @@ final class Research {
    JSONObject session;try{session=EvidenceGate.session(api);}catch(Exception ex){session=new JSONObject().put("broker_session_open",false).put("status","UNVERIFIED");}
    EvidenceGate.annotate(rows,news,session);
    JSONArray ranks=new JSONArray();for(JSONObject row:rows)ranks.put(row);
-   return new JSONObject().put("context",context).put("session",session).put("intelligence",intelligence).put("as_of",Upstox.now()).put("started_ms",start).put("universe",u.size()).put("received",received).put("status",received==u.size()?"QUOTES COMPLETE":"PARTIAL").put("error",error).put("rows",ranks).put("news",news).put("news_status",newsStatus).put("decision","WATCH ONLY — technical research and provisional contract screening; primary calendar and catalyst validation incomplete");
+   return new JSONObject().put("context",context).put("session",session).put("intelligence",intelligence).put("as_of",Upstox.now()).put("started_ms",start).put("universe",u.size()).put("received",received).put("status",received==u.size()?"QUOTES COMPLETE":"PARTIAL").put("error",error).put("rows",ranks).put("news",news).put("news_status",newsStatus).put("decision","Paper candidates require mandatory evidence PASS; optional research gaps are warnings");
  }
 }
