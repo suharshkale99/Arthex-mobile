@@ -19,7 +19,7 @@ final class PaperAudit extends SQLiteOpenHelper {
    StringBuilder why=new StringBuilder();String research=row.optString("research_reason");
    if(!research.isEmpty())why.append(research);
    if(reasons!=null)for(int j=0;j<reasons.length();j++){if(why.length()>0)why.append("; ");why.append(reasons.getString(j));}
-   if(why.length()==0)why.append("Paper execution not enabled; validation incomplete");
+   if(why.length()==0)why.append(row.optBoolean("paper_not_attempted")?"Manual research scan; no paper entry requested":"No paper entry recorded; check execution status");
    ContentValues v=new ContentValues();v.put("scan_ms",scan);v.put("considered_ms",row.getLong("considered_ms"));v.put("symbol",row.getString("symbol"));v.put("contract",option==null?"":option.optString("symbol"));v.put("side",row.optString("side"));v.put("reason",why.toString());
    db.insertWithOnConflict("decisions",null,v,SQLiteDatabase.CONFLICT_IGNORE);
   }db.setTransactionSuccessful();}finally{db.endTransaction();}
