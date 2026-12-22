@@ -1,2 +1,25 @@
-# ARTHEX Mobile Data Bridge v0.1
-Android prototype, read-only Upstox data, no orders. Build with the Actions workflow, or Gradle 8.9/JDK 17/Android SDK 35. Install the debug APK on Android 8+. Enter an Analytics Token only in the installed app; never commit it. The service binds to 127.0.0.1:8765 and stops after eight hours. A separate authenticated HTTPS tunnel and compatible MCP client are necessary for remote access; ChatGPT scheduled connector access is unverified. Test local quotes first; provider snapshots are not proof of exchange freshness. No automated paper fills or ledger in this version. Current paper policy is 20,000 INR daily allocation and 6,000 INR planned risk; these are informational only. Debug signing is for testing, not production. Never publish the APK or credentials publicly.
+# ARTHEX Mobile
+
+ARTHEX Mobile is an experimental Android project for read-only Indian market data and paper-trading research. Its goal is to make broker data, research workflows and risk-aware simulations more accessible to developers and learners.
+
+## Project scope
+
+- Upstox market-data integration using a user-provided analytics token.
+- Android data bridge for local research workflows.
+- Development direction: paper-trade tracking, transparent scanner decisions, risk controls and historical backtesting. Consult the source and release notes for implemented features; roadmap items are not guarantees.
+
+This project is not investment advice, a production trading service or a guarantee of market-data freshness. Do not treat simulated results as real execution.
+
+## Getting started
+
+Use JDK 17, Gradle 8.9 and Android SDK 35 (check the current Gradle configuration). Build using the repository's GitHub Actions workflow or local Android build tools. The original prototype targets Android 8+. Debug builds are for testing only.
+
+Enter your own authorized analytics token only in the installed app. The original bridge binds to 127.0.0.1:8765 and stops after eight hours. Remote access requires a separately authenticated HTTPS tunnel and compatible client; scheduled ChatGPT connector access is unverified. Test local quotes first. Never expose the bridge or credentials publicly. Provider snapshots alone do not establish exchange freshness.
+
+## Roadmap
+
+Improve scanner transparency, paper-trading validation, historical backtesting, automated tests and documentation. Contributions and reproducible bug reports are welcome.
+
+## Contributing and security
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Do not share account data, broker credentials or signing keys. Third-party services and market data remain subject to their own terms. Licensing is pending maintainer confirmation; public visibility alone does not grant redistribution rights.
