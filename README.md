@@ -22,4 +22,8 @@ Improve scanner transparency, paper-trading validation, historical backtesting, 
 
 ## Contributing and security
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Do not share account data, broker credentials or signing keys. Third-party services and market data remain subject to their own terms. Licensing is pending maintainer confirmation; public visibility alone does not grant redistribution rights.
+See [CONTRIBUTING.md](CONTRIBUTING.md) and [SECURITY.md](SECURITY.md). Do not share account data, broker credentials or signing keys. Third-party services and market data remain subject to their own terms.
+
+## License
+
+ARTHEX Mobile's original source code is licensed under the [MIT License](LICENSE). Third-party dependencies, assets, broker APIs and market data remain subject to their respective licenses and terms; the MIT License does not grant rights to redistribute third-party market data or credentials.
