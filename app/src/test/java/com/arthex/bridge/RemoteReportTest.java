@@ -20,9 +20,9 @@ public class RemoteReportTest {
   assertEquals("WATCH_OR_REJECT",d.getString("validation"));assertEquals("UNKNOWN",d.getString("direction"));
  }
  @Test public void visibilityMustBePrivateAndMatch()throws Exception{
-  String r="owner/arthex-private-research";JSONObject j=new JSONObject().put("full_name",r).put("private",true).put("visibility","private");assertTrue(RemoteSync.privateDestination(r,j));assertFalse(RemoteSync.privateDestination(r,j.put("visibility","public")));assertFalse(RemoteSync.privateDestination(r,j.put("visibility","private").put("fork",true)));assertFalse(RemoteSync.privateDestination(r,j.put("fork",false).put("permissions",new JSONObject().put("push",false))));assertFalse(RemoteSync.privateDestination(r,j.put("permissions",new JSONObject().put("push",true)).put("full_name","other/arthex-private-research")));
+  String r="owner/arthex-ai-research";JSONObject j=new JSONObject().put("full_name",r).put("private",true).put("visibility","private");assertTrue(RemoteSync.privateDestination(r,j));assertFalse(RemoteSync.privateDestination(r,j.put("visibility","public")));assertFalse(RemoteSync.privateDestination(r,j.put("visibility","private").put("fork",true)));assertFalse(RemoteSync.privateDestination(r,j.put("fork",false).put("permissions",new JSONObject().put("push",false))));assertFalse(RemoteSync.privateDestination(r,j.put("permissions",new JSONObject().put("push",true)).put("full_name","other/arthex-ai-research")));
  }
  @Test public void dedicatedDestinationOnly(){
-  assertTrue(RemoteSync.validRepo("suharshkale99/arthex-private-research"));assertFalse(RemoteSync.validRepo("suharshkale99/Arthex-mobile"));assertFalse(RemoteSync.validRepo("evil.com/../../arthex-private-research"));assertFalse(RemoteSync.validRepo("owner/arthex-private-research?x=1"));
+  assertTrue(RemoteSync.validRepo("suharshkale99/arthex-ai-research"));assertTrue(RemoteSync.validRepo("suharshkale99/arthex-private-research"));assertFalse(RemoteSync.validRepo("suharshkale99/arthex-ai-research-other"));assertFalse(RemoteSync.validRepo("suharshkale99/Arthex-mobile"));assertFalse(RemoteSync.validRepo("evil.com/../../arthex-ai-research"));assertFalse(RemoteSync.validRepo("owner/arthex-ai-research?x=1"));
  }
 }

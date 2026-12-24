@@ -1,9 +1,9 @@
-# Mobile-only remote AI review — dev.5 candidate
+# Mobile-only remote AI review — dev.6 candidate
 
 The OpenAI tunnel-client official releases do not establish Android/Termux support. Rather than expose the phone through a public tunnel or require a laptop, this candidate uses a private GitHub snapshot and the already-authorized read-only GitHub connector in ChatGPT. This is **asynchronous, read-only AI review**, not live MCP or remote control. Local MCP remains loopback only. No provider API calls or real-money orders can be invoked remotely.
 
 ## Owner setup (required)
-1. Create a new **private**, initialized GitHub repository called `arthex-private-research` (add a README). Never reuse the public ARTHEX repository. Do not invite collaborators or change visibility to public.
+1. Create a new **private**, initialized GitHub repository called `arthex-ai-research` (legacy `arthex-private-research` is also accepted) (add a README). Never reuse the public ARTHEX repository. Do not invite collaborators or change visibility to public.
 2. Generate a separate fine-grained PAT restricted to that one repository, with Contents read/write and Metadata read; choose a short expiry. The existing updater read-only credential and the Upstox credential are different. Enter the new token only in the device's encrypted vault via Settings > Research & performance > Remote AI review.
 3. Preview the report, review the data sharing scope, then explicitly consent. Enable verifies the repo exact name, private visibility, non-fork/archive and permission metadata; send a manual summary. No data is sent before opting in. At the next paper session, the isolated worker attempts a repeat every ten minutes, with no catch-up queue or hidden background startup. It never invokes the broker.
 4. Authorize the GitHub connector for the private repository in ChatGPT, then ask it to read `latest.json` and report generation time, actual scan age, coverage, paper counts, gap labels and missing evidence. Test on demand before adding this to a scheduled task. A missing/stale report is not a market scan. No task must invent fills, prices or outcomes or override the device's validator. Reports contain no executable quotes; they are not a source of entry authorization. No scheduled automation has been modified by this development checkpoint.

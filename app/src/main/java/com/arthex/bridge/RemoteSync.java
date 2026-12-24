@@ -12,7 +12,7 @@ final class RemoteSync {
  private static final Object GATE=new Object(), CONSENT_GATE=new Object();
  private final Context c; private final SharedPreferences p;
  RemoteSync(Context c){this.c=c.getApplicationContext();p=this.c.getSharedPreferences(PREF,0);}
- static boolean validRepo(String s){return s!=null&&s.matches("[A-Za-z0-9][A-Za-z0-9-]{0,38}/arthex-private-research");}
+ static boolean validRepo(String s){return s!=null&&s.matches("[A-Za-z0-9][A-Za-z0-9-]{0,38}/(arthex-ai-research|arthex-private-research)");}
  boolean enabled(){return p.getBoolean("enabled",false);}
  String status(){return p.getString("status","Not configured");}
  String repo(){return p.getString("repo","");}
@@ -54,7 +54,7 @@ final class RemoteSync {
  }
  static JSONObject get(String path,String token,boolean absent)throws Exception{return request("GET",path,token,null,absent);}
  static JSONObject request(String method,String path,String token,JSONObject body,boolean absent)throws Exception{
-  if(!path.matches("repos/[A-Za-z0-9][A-Za-z0-9-]{0,38}/arthex-private-research(/contents/latest\\.json)?"))throw new IOException("Invalid remote path");
+  if(!path.matches("repos/[A-Za-z0-9][A-Za-z0-9-]{0,38}/(arthex-ai-research|arthex-private-research)(/contents/latest\\.json)?"))throw new IOException("Invalid remote path");
   HttpsURLConnection h=(HttpsURLConnection)new URL("https://api.github.com/"+path).openConnection();
   h.setInstanceFollowRedirects(false);h.setConnectTimeout(8000);h.setReadTimeout(12000);h.setRequestMethod(method);
   h.setRequestProperty("Accept","application/vnd.github+json");h.setRequestProperty("Authorization","Bearer "+token);h.setRequestProperty("User-Agent","ARTHEX-Private-Review");h.setRequestProperty("X-GitHub-Api-Version","2022-11-28");
