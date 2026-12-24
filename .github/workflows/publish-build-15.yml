@@ -1,0 +1,63 @@
+name: Publish ARTHEX Build 15 (approved testing release)
+on:
+  push:
+    branches: ['release/v0.4-dev.6-testing']
+    paths: ['.github/workflows/publish-build-15.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: arthex-build-15-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: suharshkale99/Arthex-mobile
+      SOURCE: 8fc2793316729440806f4c3ade6ca63309cd0d0a
+      TAG: v0.4.0-dev.6
+    steps:
+      - name: Fetch and verify exact signed candidate
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/51550627656" | jq -e --arg source "$SOURCE" '.conclusion == "success" and .head_sha == $source' > /dev/null
+          gh api "repos/$REPO/actions/artifacts/17754195065" | jq -e --arg source "$SOURCE" '.expired == false and .workflow_run.head_sha == $source and .workflow_run.id == 51550627656 and .digest == "sha256:c0784649f81fd38f25644c70e10cf1d8bb0b5cae7049b26d63fa6e9480ed75c9"' > /dev/null
+          gh api "repos/$REPO/actions/artifacts/17754195065/zip" > candidate.zip
+          echo 'c0784649f81fd38f25644c70e10cf1d8bb0b5cae7049b26d63fa6e9480ed75c9  candidate.zip' | sha256sum -c -
+          unzip -q candidate.zip -d release
+          test -s release/arthex-15.apk
+          (cd release; sed 's|  release/|  |' SHA256SUMS | sha256sum -c -)
+          grep -F "package: name='com.arthex.bridge' versionCode='15' versionName='0.4.0-dev.6'" release/package.txt
+      - name: Prepare and verify draft release
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release already exists; refusing replacement"
+            exit 1
+          fi
+          cat > notes.md <<'EOF'
+          **Testing build — physical-device and live-market validation still pending.**
+
+          ARTHEX Mobile 0.4.0-dev.6 (Build 15). Accepts arthex-ai-research as the dedicated private research repository while retaining legacy arthex-private-research support. Remote research sharing is disabled by default and opt-in. Preview the report in Settings > Research & performance > Remote AI review. Requires a separately scoped fine-grained token and an initialized private repository. No live MCP tunnel, live orders, raw broker quotes or broker credentials are uploaded. GitHub retains commit history; never make the private research repository public.
+
+          Automated tests, scoped Maven dependency audit and signing continuity with Build 14 passed. Actual remote connectivity, real-market performance, physical-device behavior and historical-data validation remain pending. This testing release is marked latest solely for compatibility with the existing updater, not a stable production recommendation.
+
+          Install over the previous signed app. Do not uninstall first.
+          EOF
+          gh release create "$TAG" --repo "$REPO" --target "$SOURCE" --title "ARTHEX v0.4.0-dev.6 — Build 15 (Testing)" --notes-file notes.md --draft
+          gh release upload "$TAG" release/arthex-15.apk release/SHA256SUMS --repo "$REPO"
+          ID=$(gh api "repos/$REPO/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\" and .draft == true) | .id")
+          test -n "$ID"
+          HASH=$(sha256sum release/arthex-15.apk | cut -d' ' -f1)
+          SIZE=$(stat -c%s release/arthex-15.apk)
+          gh api "repos/$REPO/releases/$ID/assets" | jq -e --arg hash "sha256:$HASH" --argjson size "$SIZE" 'any(.[]; .name == "arthex-15.apk" and .state == "uploaded" and .digest == $hash and .size == $size and .id > 0)' > /dev/null
+      - name: Publish and verify updater endpoint
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease=false --latest
+          HASH=$(sha256sum release/arthex-15.apk | cut -d' ' -f1)
+          SIZE=$(stat -c%s release/arthex-15.apk)
+          gh api "repos/$REPO/releases/latest" | jq -e --arg tag "$TAG" --arg hash "sha256:$HASH" --argjson size "$SIZE" '.tag_name == $tag and .draft == false and .prerelease == false and any(.assets[]; .name == "arthex-15.apk" and .state == "uploaded" and .digest == $hash and .size == $size and .id > 0)'
+          gh api "repos/$REPO/commits/$TAG" --jq .sha | grep -Fx "$SOURCE"
+          gh release view "$TAG" --repo "$REPO" --json url,tagName,isDraft,isPrerelease,assets
