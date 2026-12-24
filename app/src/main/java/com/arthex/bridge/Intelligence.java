@@ -120,6 +120,9 @@ final class Intelligence {
     Instant cutoff=Instant.now();LocalDate day=cutoff.atZone(Upstox.IST).toLocalDate();
     List<SignalMath.Bar> d=daily(api,key,day,cutoff),m=minutes(api,key,cutoff);
     if(m.isEmpty()||cutoff.toEpochMilli()-m.get(m.size()-1).time>120000)throw new IOException("Recent closed minute candles unavailable");
+    long sessionStart=day.atTime(9,15).atZone(Upstox.IST).toInstant().toEpochMilli();
+    GapResearch.Result gap=GapResearch.assess(d,m,sessionStart,cutoff.toEpochMilli());
+    row.put("early_gap_state",gap.state).put("early_gap_side",gap.side).put("early_gap_pct",Phase23.finite(gap.pct)).put("opening_range_high",Phase23.finite(gap.high)).put("opening_range_low",Phase23.finite(gap.low));
     // Screening reference only: never an executable quote.
     JSONObject mt=Phase23.analyze(d,m,m.get(m.size()-1).c,day,cutoff);
     applyTechnical(row,mt);technical++;

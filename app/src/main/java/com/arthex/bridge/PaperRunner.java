@@ -58,6 +58,7 @@ final class PaperRunner {
     audit.record(report);
    }
    report.put("completed_ms",System.currentTimeMillis()).put("elapsed_ms",android.os.SystemClock.elapsedRealtime()-scanStart);
+   try(OpportunityAudit missed=new OpportunityAudit(context)){missed.record(report);}catch(Exception ignored){report.put("opportunity_audit_saved",false);}
    try{new RunDiagnostics(context).scan(report,report.getLong("elapsed_ms"));}catch(Exception ignored){report.put("benchmark_saved",false);}
    try{boolean saved=new ScanStore(context).save(report,report.getLong("completed_ms"));report.put("snapshot_saved",saved);}
    catch(Exception e){report.put("snapshot_saved",false).put("snapshot_error","Local snapshot could not be saved");}

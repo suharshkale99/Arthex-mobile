@@ -17,13 +17,14 @@ final class ResearchExports {
    }finally{db.endTransaction();}
   }
  }
+ static JSONObject agents(Context c)throws Exception{return AgentReview.summary(new ScanStore(c).load());}
  static JSONObject scan(Context c)throws Exception {
   JSONObject r=new ScanStore(c).load();
   if(r==null)return new JSONObject().put("status","NO_SAVED_SNAPSHOT");
   JSONArray rows=new JSONArray();JSONArray all=r.getJSONArray("rows");
   for(int i=0;i<Math.min(20,all.length());i++){
    JSONObject original=all.getJSONObject(i),row=new JSONObject();
-   for(String key:new String[]{"symbol","key","side","last","pct","timestamp","technical_score","research_confidence_score","trigger","invalidation","setup","validation","validation_reasons","option"}){
+   for(String key:new String[]{"symbol","key","side","last","pct","timestamp","technical_score","research_confidence_score","trigger","invalidation","setup","validation","validation_reasons","option","early_gap_state","early_gap_pct","agents"}){
     if(original.has(key))row.put(key,original.get(key));
    }
    JSONObject option=row.optJSONObject("option");

@@ -48,7 +48,7 @@ final class Research {
        Iterator<String> it=d.keys();while(it.hasNext()){JSONObject q=d.optJSONObject(it.next());if(q==null)continue;String key=q.optString("instrument_token");if(!u.containsKey(key)||!seen.add(key))continue;
          double last=q.optDouble("last_price"),change=q.optDouble("net_change"),prev=last-change;long ts=quoteTime(q),age=System.currentTimeMillis()-ts;
          if(!Double.isFinite(last)||!Double.isFinite(change)||prev<=0||last<=0||age<0||age>120000)continue;
-         received++;rows.add(new JSONObject().put("symbol",u.get(key)).put("key",key).put("last",last).put("pct",100*change/prev).put("timestamp",q.optString("timestamp")).put("age_seconds",Math.max(0,age)/1000));
+         received++;rows.add(new JSONObject().put("symbol",u.get(key)).put("key",key).put("last",last).put("pct",100*change/prev).put("timestamp",q.optString("timestamp")).put("age_seconds",Math.max(0,age)/1000).put("screen_quote_px",last).put("screen_quote_ms",ts));
        }
      }catch(Exception ex){error=ex instanceof IOException?ex.getMessage():"Quote response invalid";break;}
    }
@@ -69,6 +69,13 @@ final class Research {
    if(error.isEmpty())Intelligence.finalists(api,rows,intelligence,p);
    JSONObject session;try{session=EvidenceGate.session(api);}catch(Exception ex){session=new JSONObject().put("broker_session_open",false).put("status","UNVERIFIED");}
    EvidenceGate.annotate(rows,news,session);
+   JSONObject calendar;try{calendar=new EventStore(v.context()).load();}catch(Exception e){calendar=new JSONObject().put("imported_ms",0).put("events",new JSONArray());}
+   LocalDate today=LocalDate.now(Upstox.IST);
+   for(JSONObject row:rows){
+    row.put("calendar_imported_ms",calendar.optLong("imported_ms")).put("calendar_events",EventStore.relevant(calendar,row.optString("symbol"),today));
+    AgentReview.annotate(row);
+   }
+
    rows.sort((a,b)->Integer.compare(b.optInt("research_confidence_score",-1),a.optInt("research_confidence_score",-1)));
    JSONArray ranks=new JSONArray();for(JSONObject row:rows)ranks.put(row);
    return new JSONObject().put("context",context).put("session",session).put("intelligence",intelligence).put("as_of",Upstox.now()).put("started_ms",start).put("universe",u.size()).put("received",received).put("status",received==u.size()?"QUOTES COMPLETE":"PARTIAL").put("error",error).put("rows",ranks).put("news",news).put("news_status",newsStatus).put("decision","Paper candidates require mandatory evidence PASS; optional research gaps are warnings");

@@ -21,6 +21,9 @@ final class ReplaySmoke {
   String cmp=HistoricalReplay.compare(new StringReader(csv),java.time.LocalDate.parse("2026-12-28"));
   check(cmp.contains("Current policy stop 35% / target 20%")&&cmp.contains("Research hypothesis stop 20% / target 30%")&&cmp.contains("Holdout: 2 rows, 1 closed"));
   check(HistoricalReplay.compare(new StringReader(csv),java.time.LocalDate.parse("2027-01-01")).contains("inconclusive"));
-  System.out.println("10 replay checks passed (synthetic fixtures only)");
+  String manifest=HistoricalCoverage.HEADER+"\n2026-12-24,NIFTY,synthetic-test\n2026-12-24,BANKNIFTY,synthetic-test\n";
+  String cov=HistoricalCoverage.analyze(new StringReader(manifest),new StringReader(HistoricalReplay.HEADER+"\n"+row(d,"10:00:00",a,"99","100",95,true)));
+  check(cov.contains("1/2 (50.0%)")&&cov.contains("BANKNIFTY"));
+  System.out.println("11 replay checks passed (synthetic fixtures only)");
  }
 }
