@@ -49,7 +49,8 @@ public class PaperService extends Service {
     if(!t.isBefore(LocalTime.of(14,30))){status("Session active — new entries closed; monitoring exits",false);return;}
     if(!EvidenceGate.session(new Upstox(new Vault(this))).optBoolean("broker_session_open")){status("Session closed or unverified — no entry",false);return;}
     org.json.JSONObject r=PaperRunner.scan(this,m->status(m,m.startsWith("PAPER ENTRY")),true,true);
-    status("Scan complete • "+r.optString("status")+" • see Rejected tab",false);
+    org.json.JSONObject intel=r.optJSONObject("intelligence");int covered=intel==null?0:intel.optInt("technical_completed");int total=r.optInt("universe");
+    status("Scan • technical "+covered+"/"+total+(covered==total?" • all screened":" • partial; no new entries")+" • see Rejected tab",false);
    }catch(Exception e){status("Scan blocked — provider, evidence or database unavailable",true);}
   },0,10,TimeUnit.MINUTES);
   monitor.scheduleWithFixedDelay(()->{
