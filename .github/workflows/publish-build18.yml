@@ -1,0 +1,51 @@
+name: Publish verified ARTHEX Build 18
+on:
+  push:
+    branches: ['feature/v0.4-remote-review']
+    paths: ['.github/workflows/publish-build18.yml']
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-arthex-build18
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SOURCE_RUN: '51561834605'
+      SOURCE_SHA: 'f2ecf281a85c18207d5b483325420335d05b7ad2'
+      TAG: 'v0.5.0-dev.1'
+      APK: 'arthex-18.apk'
+    steps:
+      - name: Verify successful signed candidate and artifact identity
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN" | jq -e --arg sha "$SOURCE_SHA" '.head_sha==$sha and .status=="completed" and .conclusion=="success"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN/artifacts" | jq -e 'any(.artifacts[]; .id==17758616321 and .name=="ARTHEX-v0.5-dev.1-signed-testing-only" and .expired==false and .digest=="sha256:59c53c49dc961e18c8caed7c566ff4c75886c557363cd787c545c4aa1b1d29f1")'
+      - uses: actions/download-artifact@v4
+        with:
+          name: ARTHEX-v0.5-dev.1-signed-testing-only
+          path: release
+          run-id: 51561834605
+          github-token: ${{ github.token }}
+      - name: Verify APK checksum and publish official update
+        run: |
+          set -euo pipefail
+          grep -F "package: name='com.arthex.bridge' versionCode='18' versionName='0.5.0-dev.1'" release/package.txt
+          sha256sum -c release/SHA256SUMS
+          DIGEST="sha256:$(sha256sum "release/$APK" | cut -d' ' -f1)"
+          gh release create "$TAG" "release/$APK" release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$SOURCE_SHA" --draft --title "ARTHEX v0.5.0-dev.1 — Historical Backtesting (Build 18)" --notes "Automatic underlying signal backtesting through the existing Upstox connection, date and universe selection, coverage report, proper gear icon. Midnight Gold theme retained. No options P&L without executable historical quotes. No real orders. Handset and provider-data acceptance pending."
+          ID=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$TAG\" and .draft == true) | .id")
+          test -n "$ID"
+          for n in 1 2 3 4 5; do
+            ACTUAL=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --jq ".[] | select(.name == \"$APK\" and .state == \"uploaded\") | .digest")
+            if test "$ACTUAL" = "$DIGEST"; then break; fi
+            sleep 3
+          done
+          test "$ACTUAL" = "$DIGEST"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '{tag_name,draft,prerelease,assets:[.assets[] | {name,state,digest}]}' > release/latest.json
+          jq -e --arg tag "$TAG" --arg apk "$APK" --arg digest "$DIGEST" '.tag_name==$tag and .draft==false and .prerelease==false and any(.assets[];.name==$apk and .state=="uploaded" and .digest==$digest)' release/latest.json
+          cat release/latest.json
