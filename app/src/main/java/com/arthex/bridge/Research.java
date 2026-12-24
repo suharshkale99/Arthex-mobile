@@ -42,11 +42,12 @@ final class Research {
  static JSONObject run(Vault v,Progress p,boolean full)throws Exception{
    p.update("Discovering active F&O instruments");Map<String,String> companyNames=new HashMap<>();Map<String,String> u=universe(companyNames);List<String> keys=new ArrayList<>(u.keySet());List<JSONObject> rows=new ArrayList<>();Upstox api=new Upstox(v);
    int received=0;String error="";long start=System.currentTimeMillis();
+   Set<String> seen=new HashSet<>();
    for(int i=0;i<keys.size();i+=100){p.update("Market quotes "+i+" / "+keys.size());
      try{JSONObject d=data(api.request("market_quotes",Collections.singletonMap("instrument_keys",String.join(",",keys.subList(i,Math.min(i+100,keys.size()))))));
-       Set<String> seen=new HashSet<>();Iterator<String> it=d.keys();while(it.hasNext()){JSONObject q=d.optJSONObject(it.next());if(q==null)continue;String key=q.optString("instrument_token");if(!u.containsKey(key)||!seen.add(key))continue;
+       Iterator<String> it=d.keys();while(it.hasNext()){JSONObject q=d.optJSONObject(it.next());if(q==null)continue;String key=q.optString("instrument_token");if(!u.containsKey(key)||!seen.add(key))continue;
          double last=q.optDouble("last_price"),change=q.optDouble("net_change"),prev=last-change;long ts=quoteTime(q),age=System.currentTimeMillis()-ts;
-         if(!Double.isFinite(last)||!Double.isFinite(change)||prev<=0||last<=0||age< -5000||age>120000)continue;
+         if(!Double.isFinite(last)||!Double.isFinite(change)||prev<=0||last<=0||age<0||age>120000)continue;
          received++;rows.add(new JSONObject().put("symbol",u.get(key)).put("key",key).put("last",last).put("pct",100*change/prev).put("timestamp",q.optString("timestamp")).put("age_seconds",Math.max(0,age)/1000));
        }
      }catch(Exception ex){error=ex instanceof IOException?ex.getMessage():"Quote response invalid";break;}
@@ -64,6 +65,8 @@ final class Research {
    }
    JSONObject intelligence=error.isEmpty()?Intelligence.enrich(api,rows,p,full):new JSONObject().put("verdict","BLOCKED — incomplete quote requests");
    JSONObject context=error.isEmpty()&&!intelligence.optBoolean("halted")?MarketContext.enrich(api,rows,p):new JSONObject().put("scope","Blocked by earlier provider error");
+   if(context.optBoolean("halted"))intelligence.put("provider_halted",true);
+   if(error.isEmpty())Intelligence.finalists(api,rows,intelligence,p);
    JSONObject session;try{session=EvidenceGate.session(api);}catch(Exception ex){session=new JSONObject().put("broker_session_open",false).put("status","UNVERIFIED");}
    EvidenceGate.annotate(rows,news,session);
    rows.sort((a,b)->Integer.compare(b.optInt("research_confidence_score",-1),a.optInt("research_confidence_score",-1)));
@@ -71,3 +74,4 @@ final class Research {
    return new JSONObject().put("context",context).put("session",session).put("intelligence",intelligence).put("as_of",Upstox.now()).put("started_ms",start).put("universe",u.size()).put("received",received).put("status",received==u.size()?"QUOTES COMPLETE":"PARTIAL").put("error",error).put("rows",ranks).put("news",news).put("news_status",newsStatus).put("decision","Paper candidates require mandatory evidence PASS; optional research gaps are warnings");
  }
 }
+
