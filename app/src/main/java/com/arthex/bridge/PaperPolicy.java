@@ -16,14 +16,18 @@ final class PaperPolicy {
  }
  static final class Plan {
   final double ask,stop,target,debit,risk; final int lot;
-  Plan(double a,int q){ask=a;lot=q;stop=a*(1-STOP);target=a*(1+TARGET);debit=a*q+RESERVE;risk=(a-stop)*q+RESERVE;}
+  Plan(double a,int q){this(a,q,STOP,TARGET);}
+  Plan(double a,int q,double stopPct,double targetPct){if(!(stopPct>0&&stopPct<1&&targetPct>0&&targetPct<1))throw new IllegalArgumentException("Invalid research parameters");ask=a;lot=q;stop=a*(1-stopPct);target=a*(1+targetPct);debit=a*q+RESERVE;risk=(a-stop)*q+RESERVE;}
  }
  static String reject(double ask,double bid,int lot,double cash,long ts,long now,boolean approved){
+  return reject(ask,bid,lot,cash,ts,now,approved,STOP,TARGET);
+ }
+ static String reject(double ask,double bid,int lot,double cash,long ts,long now,boolean approved,double stop,double target){
   if(!approved)return "Evidence validator did not approve";
   if(!fresh(ts,now))return "Option quote stale or missing";
   if(!Double.isFinite(ask)||!Double.isFinite(bid)||bid<=0||ask<bid||lot<=0||!Double.isFinite(cash))return "Invalid quote or lot";
   if(100*(ask-bid)/((ask+bid)/2)>MAX_SPREAD)return "Bid-ask spread exceeds 3%";
-  Plan p=new Plan(ask,lot);
+  Plan p=new Plan(ask,lot,stop,target);
   if(p.debit>Math.min(cash,CAPITAL))return "Insufficient capital for one lot";
   if(p.risk>MAX_RISK||bid<=p.stop)return "Planned stop risk exceeds policy";
   return "";
