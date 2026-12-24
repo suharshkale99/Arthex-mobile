@@ -17,6 +17,10 @@ final class ReplaySmoke {
   r=run(row(d,"10:00:00",a,"99","100",95,true)+row(d,"14:55:00",a,"90","91",95,true));check(r.exits==1&&r.net==-700);
   r=run(row(d,"10:00:00",a,"99","100",95,true)+row(d,"10:01:00",a,"60","61",95,true));check(r.exits==1&&r.net==-2200);
   boolean failed=false;try{run(row(d,"10:01:00",a,"99","100",95,true)+row(d,"10:00:00",a,"99","100",95,true));}catch(IOException e){failed=true;}check(failed);
-  System.out.println("8 replay checks passed (synthetic fixtures only)");
+  String csv=HistoricalReplay.HEADER+"\n"+row(d,"10:00:00",a,"99","100",95,true)+row(d,"10:10:00",a,"120","121",95,true)+row(d,"14:55:00",a,"120","121",95,true)+row("2026-12-28","10:00:00",a,"99","100",95,true)+row("2026-12-28","10:20:00",a,"130","131",95,true);
+  String cmp=HistoricalReplay.compare(new StringReader(csv),java.time.LocalDate.parse("2026-12-28"));
+  check(cmp.contains("Current policy stop 35% / target 20%")&&cmp.contains("Research hypothesis stop 20% / target 30%")&&cmp.contains("Holdout: 2 rows, 1 closed"));
+  check(HistoricalReplay.compare(new StringReader(csv),java.time.LocalDate.parse("2027-01-01")).contains("inconclusive"));
+  System.out.println("10 replay checks passed (synthetic fixtures only)");
  }
 }
