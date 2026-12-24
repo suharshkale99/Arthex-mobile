@@ -56,7 +56,7 @@ public class PaperService extends Service {
    try{String result=PaperRunner.monitor(this);
     if(!"No open paper position".equals(result)&&!"HOLD".equals(result))status(result,!"WAITING_FOR_VALID_QUOTE".equals(result));
    }catch(Exception e){status("Monitor unavailable — no synthetic fill; check connection",true);}
-   if(!LocalTime.now(Upstox.IST).isBefore(LocalTime.of(15,0))){deliberateStop=true;stopReason="Session ended at 3 PM IST — check for unresolved exits";ui.post(this::stopSelf);}
+   if(!LocalTime.now(Upstox.IST).isBefore(LocalTime.of(15,0))){deliberateStop=true;stopReason="Session ended at 3 PM IST — check for unresolved exits";try(PaperLedger ledger=new PaperLedger(this)){org.json.JSONObject summary=ledger.summary();status("Session ended • closed "+summary.optInt("closed")+" • net ₹"+String.format(java.util.Locale.ROOT,"%.2f",summary.optDouble("realized_pnl"))+(ledger.active()!=null?" • UNRESOLVED EXIT":""),true);}catch(Exception e){status("Session ended • ledger unavailable",true);}ui.post(this::stopSelf);}
   },0,5,TimeUnit.SECONDS);
   ui.postDelayed(()->{deliberateStop=true;stopReason="Session timeout — check for unresolved exits";stopSelf();},8L*60*60*1000);
   return START_NOT_STICKY;
@@ -64,3 +64,4 @@ public class PaperService extends Service {
  @Override public void onDestroy(){running=false;setState(stopReason);PaperSessionStore saved=new PaperSessionStore(this);if(deliberateStop)saved.disarm();saved.record(state,stateAt);ui.removeCallbacksAndMessages(null);if(scans!=null)scans.shutdownNow();if(monitor!=null)monitor.shutdownNow();if(lock!=null&&lock.isHeld())lock.release();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
  @Override public IBinder onBind(Intent i){return null;}
 }
+
