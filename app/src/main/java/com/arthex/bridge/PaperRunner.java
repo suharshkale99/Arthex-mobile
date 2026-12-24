@@ -30,13 +30,14 @@ final class PaperRunner {
      if(!auto){row.put("paper_not_attempted",true);continue;}
      String verdict;
      try{
-      if(!report.optString("error").isEmpty()||report.optJSONObject("intelligence")==null||report.optJSONObject("intelligence").optBoolean("provider_halted",true))throw new java.io.IOException("Provider scan blocked");
+      if(!report.optString("error").isEmpty()||report.optInt("received")!=report.optInt("universe")||report.optJSONObject("intelligence")==null||report.optJSONObject("intelligence").optBoolean("provider_halted",true)||report.optJSONObject("intelligence").optInt("technical_completed")!=report.optInt("universe"))throw new java.io.IOException("Provider scan blocked");
       JSONObject exchange=row.getJSONObject("exchange_evidence");JSONArray restrictionReasons=new JSONArray();NseEvidence.reasons(exchange,row,restrictionReasons,LocalDate.now(Upstox.IST),System.currentTimeMillis());
       if(restrictionReasons.length()>0){for(int j=0;j<restrictionReasons.length();j++)reasons.put(restrictionReasons.getString(j));continue;}
       JSONObject session=EvidenceGate.session(api);
       JSONObject underlying=quote(api,row.getString("key"));JSONObject q=quote(api,option.getString("instrument_key"));
       long now=System.currentTimeMillis();double spot=underlying.optDouble("last_price"),trigger=row.optDouble("trigger"),invalid=row.optDouble("invalidation");String side=row.optString("side");int lot=option.getInt("lot");
       if(!PaperPolicy.fresh(Research.quoteTime(underlying),now)||!Double.isFinite(spot)||!(("CE".equals(side)&&spot>trigger&&trigger>invalid)||("PE".equals(side)&&spot<trigger&&trigger<invalid)))throw new java.io.IOException("Entry trigger no longer valid");
+      if(Research.quoteTime(q)>now||Research.quoteTime(underlying)>now)throw new java.io.IOException("Future quote timestamp");
       JSONObject buy=level(q,"buy"),sell=level(q,"sell");
       if(buy.optLong("quantity")<lot||sell.optLong("quantity")<lot)throw new java.io.IOException("Insufficient current market depth");
       if(!LocalDate.parse(option.getString("expiry")).isAfter(LocalDate.now(Upstox.IST)))throw new java.io.IOException("Expiry unsuitable");
@@ -67,3 +68,4 @@ final class PaperRunner {
   }
  }
 }
+
