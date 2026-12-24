@@ -9,7 +9,10 @@ android {
 dependencies {
  implementation 'org.nanohttpd:nanohttpd:2.3.1'
  testImplementation 'junit:junit:4.13.2'
- testImplementation 'org.json:json:20240303'
+ testImplementation 'org.json:json:20260719'
+ // Test-only remediation for OSV findings; these are not packaged in the APK.
+ testImplementation 'com.google.guava:guava:33.7.2-jre'
+ testImplementation 'org.bouncycastle:bcprov-jdk18on:1.85.2'
  testImplementation 'org.robolectric:robolectric:4.14.1'
 }
 

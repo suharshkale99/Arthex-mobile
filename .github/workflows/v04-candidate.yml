@@ -2,7 +2,7 @@ name: Signed ARTHEX v0.4 testing candidate
 on:
   push:
     branches: ['feature/v0.4-roadmap']
-    paths: ['.github/workflows/v04-candidate.yml']
+    paths: ['.github/workflows/v04-candidate.yml', 'app/build.gradle', 'scripts/audit_dependencies.py']
 permissions:
   contents: read
 concurrency:
