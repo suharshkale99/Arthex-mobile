@@ -17,7 +17,7 @@ public class PaperService extends Service {
   if(!now.toLocalTime().isBefore(LocalTime.of(15,0)))return "Not started: after 3 PM IST — paper session closed";
   return "";
  }
- private ScheduledExecutorService scans,monitor;
+ private ScheduledExecutorService scans,monitor,remote;
  private PowerManager.WakeLock lock;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private volatile String lastAlert="";
@@ -55,6 +55,8 @@ public class PaperService extends Service {
     status("Scan • technical "+covered+"/"+total+(covered==total?" • all screened":" • partial; no new entries")+" • see Rejected tab",false);
    }catch(Exception e){status("Scan blocked — provider, evidence or database unavailable",true);}
   },0,10,TimeUnit.MINUTES);
+  remote=Executors.newSingleThreadScheduledExecutor();
+  remote.scheduleWithFixedDelay(()->{RemoteSync sync=new RemoteSync(this);try{sync.sync(true);}catch(Exception e){sync.failure(e);}},2,10,TimeUnit.MINUTES);
   monitor.scheduleWithFixedDelay(()->{
    try{heartbeat.tick(this);}catch(Exception ignored){}
    try{String result=PaperRunner.monitor(this);
@@ -65,7 +67,7 @@ public class PaperService extends Service {
   ui.postDelayed(()->{deliberateStop=true;stopReason="Session timeout — check for unresolved exits";stopSelf();},8L*60*60*1000);
   return START_NOT_STICKY;
  }
- @Override public void onDestroy(){running=false;setState(stopReason);PaperSessionStore saved=new PaperSessionStore(this);if(deliberateStop)saved.disarm();saved.record(state,stateAt);ui.removeCallbacksAndMessages(null);if(scans!=null)scans.shutdownNow();if(monitor!=null)monitor.shutdownNow();if(lock!=null&&lock.isHeld())lock.release();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
+ @Override public void onDestroy(){running=false;setState(stopReason);PaperSessionStore saved=new PaperSessionStore(this);if(deliberateStop)saved.disarm();saved.record(state,stateAt);ui.removeCallbacksAndMessages(null);if(scans!=null)scans.shutdownNow();if(monitor!=null)monitor.shutdownNow();if(remote!=null)remote.shutdownNow();if(lock!=null&&lock.isHeld())lock.release();stopForeground(STOP_FOREGROUND_REMOVE);super.onDestroy();}
  @Override public IBinder onBind(Intent i){return null;}
 }
 

@@ -1,12 +1,12 @@
-name: Signed ARTHEX v0.4 testing candidate
+name: Signed ARTHEX v0.4 dev.5 testing candidate
 on:
   push:
-    branches: ['feature/v0.4-roadmap']
+    branches: ['feature/v0.4-remote-review']
     paths: ['.github/workflows/v04-candidate.yml', 'app/build.gradle', 'scripts/audit_dependencies.py']
 permissions:
   contents: read
 concurrency:
-  group: arthex-v04-testing
+  group: arthex-v04-dev5-testing
   cancel-in-progress: false
 jobs:
   validate:
@@ -49,19 +49,19 @@ jobs:
           B="$ANDROID_HOME/build-tools/35.0.0"
           "$B/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           mkdir -p release
-          "$B/apksigner" sign --ks "$K" --ks-key-alias arthex --ks-pass env:PASSWORD --key-pass env:PASSWORD --out release/arthex-13.apk "$RUNNER_TEMP/aligned.apk"
-          "$B/apksigner" verify --verbose release/arthex-13.apk
-          gh release download v0.3.2 --repo suharshkale99/Arthex-mobile --pattern arthex-9.apk --dir "$RUNNER_TEMP"
-          "$B/apksigner" verify --print-certs "$RUNNER_TEMP/arthex-9.apk" > "$RUNNER_TEMP/baseline.txt"
-          "$B/apksigner" verify --print-certs release/arthex-13.apk > "$RUNNER_TEMP/candidate.txt"
+          "$B/apksigner" sign --ks "$K" --ks-key-alias arthex --ks-pass env:PASSWORD --key-pass env:PASSWORD --out release/arthex-14.apk "$RUNNER_TEMP/aligned.apk"
+          "$B/apksigner" verify --verbose release/arthex-14.apk
+          gh release download v0.4.0-dev.4 --repo suharshkale99/Arthex-mobile --pattern arthex-13.apk --dir "$RUNNER_TEMP"
+          "$B/apksigner" verify --print-certs "$RUNNER_TEMP/arthex-13.apk" > "$RUNNER_TEMP/baseline.txt"
+          "$B/apksigner" verify --print-certs release/arthex-14.apk > "$RUNNER_TEMP/candidate.txt"
           OLD_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/baseline.txt" | head -n1)
           NEW_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/candidate.txt" | head -n1)
           test -n "$OLD_CERT" && test "$OLD_CERT" = "$NEW_CERT"
-          "$B/aapt" dump badging release/arthex-13.apk > release/package.txt
-          grep -F "package: name='com.arthex.bridge' versionCode='13' versionName='0.4.0-dev.4'" release/package.txt
-          sha256sum release/arthex-13.apk > release/SHA256SUMS
+          "$B/aapt" dump badging release/arthex-14.apk > release/package.txt
+          grep -F "package: name='com.arthex.bridge' versionCode='14' versionName='0.4.0-dev.5'" release/package.txt
+          sha256sum release/arthex-14.apk > release/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: ARTHEX-v0.4-dev.4-signed-testing-only
+          name: ARTHEX-v0.4-dev.5-signed-testing-only
           path: release/
           if-no-files-found: error

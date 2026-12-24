@@ -1,0 +1,20 @@
+# Mobile-only remote AI review — dev.5 candidate
+
+The OpenAI tunnel-client official releases do not establish Android/Termux support. Rather than expose the phone through a public tunnel or require a laptop, this candidate uses a private GitHub snapshot and the already-authorized read-only GitHub connector in ChatGPT. This is **asynchronous, read-only AI review**, not live MCP or remote control. Local MCP remains loopback only. No provider API calls or real-money orders can be invoked remotely.
+
+## Owner setup (required)
+1. Create a new **private**, initialized GitHub repository called `arthex-private-research` (add a README). Never reuse the public ARTHEX repository. Do not invite collaborators or change visibility to public.
+2. Generate a separate fine-grained PAT restricted to that one repository, with Contents read/write and Metadata read; choose a short expiry. The existing updater read-only credential and the Upstox credential are different. Enter the new token only in the device's encrypted vault via Settings > Research & performance > Remote AI review.
+3. Preview the report, review the data sharing scope, then explicitly consent. Enable verifies the repo exact name, private visibility, non-fork/archive and permission metadata; send a manual summary. No data is sent before opting in. At the next paper session, the isolated worker attempts a repeat every ten minutes, with no catch-up queue or hidden background startup. It never invokes the broker.
+4. Authorize the GitHub connector for the private repository in ChatGPT, then ask it to read `latest.json` and report generation time, actual scan age, coverage, paper counts, gap labels and missing evidence. Test on demand before adding this to a scheduled task. A missing/stale report is not a market scan. No task must invent fills, prices or outcomes or override the device's validator. Reports contain no executable quotes; they are not a source of entry authorization. No scheduled automation has been modified by this development checkpoint.
+
+The snapshot contains public NSE symbol identifiers, rank, CE/PE direction enum, local gate and gap categories, paper-entry flags, counts, local modeled paper P&L totals, and timestamps. No raw provider quote, instrument contract, news text, token, account balance, holdings, or raw trade history is included. Verify broker permissions for any external sharing; do not enable if prohibited. GitHub stores commit history even when latest.json changes. Privacy is checked before each write, but visibility changes on GitHub afterward are outside ARTHEX's control; this is not end-to-end encrypted storage. Disable stops future attempts (an already in-flight upload may complete); revoke the token on GitHub and delete the repository if you no longer wish to retain data. A private repo requires user-controlled access; no repository or token has been created automatically.
+
+## Acceptance
+- Default disabled; preview without internet; public/wrong repository denied; valid scoped token enables only the dedicated private repo.
+- Upload manually, check stored JSON excludes tokens/raw prices, compare counts and timestamps to device; use connector to fetch it. Disable and verify no further uploads. In-flight uploads may finish.
+- During an open NSE session, lock handset for 30 minutes and verify timestamp changes and scanner/monitor/notification behavior. Verify uploads do not hold the local scanner or exit loop. Simulate revoked credentials, blocked network and private-to-public change; do not use real data in the visibility-change test.
+- Verify all old data retained after update. Test with invalid and real authorized backtest CSVs; never claim full-market performance until historical bid/ask + point-in-time membership and held-out data supplied.
+
+## External gates
+Real phone deployment, private repo/token setup, connector discovery, scheduled task access, real full-universe market-data latency, real options backtest and stable-release approval remain external. The code and CI are not proof of those outcomes.

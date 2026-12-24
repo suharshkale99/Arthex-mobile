@@ -23,6 +23,7 @@ public final class ResearchHubActivity extends Activity {
  private void work(Job task){if(busy)return;busy=true;output.setText("Loading…");worker.submit(()->{String msg;try{msg=task.run();}catch(Exception e){msg="Research unavailable: "+e.getClass().getSimpleName()+". Existing data retained.";}String result=msg;runOnUiThread(()->{busy=false;if(!isFinishing()&&!isDestroyed())output.setText(result);});});}
  @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);ScrollView scroll=new ScrollView(this);panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,24,24,24);panel.setBackgroundColor(MainActivity.BG);scroll.addView(panel);setContentView(scroll);
   label("Research & performance",24,MainActivity.INK);label("Private research • paper only",13,MainActivity.TEAL);
+  action("Remote AI review",()->startActivity(new Intent(this,RemoteReviewActivity.class)));
   action("Paper performance report",()->work(()->PerformanceReport.report(this)));
   action("Observed missed movers",()->work(()->{try(OpportunityAudit a=new OpportunityAudit(this)){return a.report();}}));
   action("Agent coverage & evidence",()->work(()->ResearchExports.agents(this).toString(2)));
