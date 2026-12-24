@@ -25,8 +25,9 @@ final class Routes {
                 if(from.isAfter(to)||java.time.temporal.ChronoUnit.DAYS.between(from,to)>180)throw new IllegalArgumentException("Invalid daily range");
                 return "/v3/historical-candle/"+enc(key(require(a,"instrument_key")))+"/days/1/"+to+"/"+from;
             }
+            case "historical_1m": // Device-local backtesting only; not exposed by BridgeServer.
             case "historical_minutes": {
-                String interval=require(a,"interval");if(!interval.matches("3|5|10"))throw new IllegalArgumentException("Only 3m, 5m and 10m history enabled");
+                String interval=name.equals("historical_1m")?"1":require(a,"interval");if(!name.equals("historical_1m")&&!interval.matches("3|5|10"))throw new IllegalArgumentException("Only 3m, 5m and 10m history enabled");
                 LocalDate to=LocalDate.parse(require(a,"to_date")),from=LocalDate.parse(require(a,"from_date"));long days=java.time.temporal.ChronoUnit.DAYS.between(from,to);
                 if(days<0||days>31)throw new IllegalArgumentException("Minute history limited to 31 days");
                 return "/v3/historical-candle/"+enc(key(require(a,"instrument_key")))+"/minutes/"+interval+"/"+to+"/"+from;

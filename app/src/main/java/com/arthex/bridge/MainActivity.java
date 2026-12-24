@@ -96,6 +96,7 @@ public class MainActivity extends Activity {
   listLink(a,"Notifications","Send a test alert",this::testPaperNotification);
   listLink(a,"Software update","Check for signed app updates",()->startActivity(new Intent(this,UpdateActivity.class)));
   section("Research");LinearLayout x=card(body);
+  listLink(x,"Backtesting","Historical candles · no CSV required",()->startActivity(new Intent(this,BacktestActivity.class)));
   listLink(x,"Research & performance","Paper results and agent review",()->startActivity(new Intent(this,ResearchHubActivity.class)));
   listLink(x,advancedOpen?"Hide advanced tools":"Advanced tools","Historical replay and company events",()->{advancedOpen=!advancedOpen;render();});
   if(advancedOpen){listLink(x,"Historical replay","Import authorized data",()->startActivity(new Intent(this,ReplayActivity.class)));listLink(x,"Corporate events","Provider-reported corporate actions",this::showEvents);}

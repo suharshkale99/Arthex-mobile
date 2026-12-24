@@ -11,6 +11,7 @@
  <provider android:name=".UpdateProvider" android:authorities="${applicationId}.updates" android:exported="false" android:grantUriPermissions="true"/>
  <activity android:name=".RemoteReviewActivity" android:exported="false"/>
  <activity android:name=".ResearchHubActivity" android:exported="false"/>
+ <activity android:name=".BacktestActivity" android:exported="false"/>
  <activity android:name=".ReplayActivity" android:exported="false"/>
  <activity android:name=".DiagnosticsActivity" android:exported="false"/>
  <service android:name=".BridgeService" android:exported="false" android:foregroundServiceType="specialUse"><property android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE" android:value="User-started private read-only market data bridge during trading session"/></service>

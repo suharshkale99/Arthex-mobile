@@ -1,0 +1,6 @@
+# Build 18 automatic historical signal replay
+Settings > Research > Backtesting. Uses the existing local encrypted Upstox token to retrieve current active NSE F&O underlyings, current-year provider holiday calendar, date-specific NFO timings, 120-day daily warm-up and timestamped one-minute candles. Date selection defaults to the current week, maximum 28 calendar days in the current year. Incomplete, unverified, nonstandard sessions and provider-declared holidays are excluded. The current symbol master is not a historical membership certificate.
+
+Same 3/5/10-minute Phase23 technical evaluator at 10-minute checkpoints using only earlier completed candles and prior-day daily bars. Missing minutes are not synthesized; each covered symbol-day has complete 09:15–14:30 minutes and technical evaluation. Next observed five-minute close is directional evaluation only. No option P&L, historical news/restriction validation, executed trade claims, ledger writes, tuning or strategy policy changes. Shadow gap counts are research only. Existing CSV quote replay remains for genuine authorized executable bid/ask data.
+
+Active paper sessions block new backtest requests; backtesting cancels when leaving the activity. Rate limiting, provider credentials, actual calendar responses, device throughput and real week results require handset acceptance testing.

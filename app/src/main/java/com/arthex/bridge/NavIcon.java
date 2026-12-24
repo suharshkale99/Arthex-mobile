@@ -18,7 +18,10 @@ final class NavIcon extends View {
    case 2: c.drawRoundRect(3,6,21,20,3,3,paint);path(c,8,6,8,3,16,3,16,6);path(c,3,12,21,12);c.drawRect(10,10,14,14,paint);break;
    case 3: c.drawCircle(12,12,9,paint);path(c,9,9,15,15);path(c,15,9,9,15);break;
    case 4: c.drawRoundRect(4,3,20,21,2,2,paint);c.drawRect(7,6,11,11,paint);path(c,14,7,17,7);path(c,14,10,17,10);path(c,7,14,17,14);path(c,7,17,17,17);break;
-   default: c.drawCircle(12,12,5,paint);for(int i=0;i<8;i++){double a=i*Math.PI/4;float x=(float)Math.cos(a),y=(float)Math.sin(a);path(c,12+7*x,12+7*y,12+10*x,12+10*y);}break;
+   default: {
+    // Connected eight-tooth cog silhouette, not radial sun rays.
+    Path gear=new Path();for(int i=0;i<8;i++){double center=-Math.PI/2+i*Math.PI/4;double[] angles={-.392699,-.23,-.16,.16,.23,.392699};float[] radii={7.6f,7.6f,10.4f,10.4f,7.6f,7.6f};for(int j=0;j<angles.length;j++){float x=12+(float)Math.cos(center+angles[j])*radii[j],y=12+(float)Math.sin(center+angles[j])*radii[j];if(i==0&&j==0)gear.moveTo(x,y);else gear.lineTo(x,y);}}gear.close();c.drawPath(gear,paint);c.drawCircle(12,12,3.2f,paint);break;
+   }
   }
   c.restore();
  }
