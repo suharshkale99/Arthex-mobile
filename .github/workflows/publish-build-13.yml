@@ -1,0 +1,64 @@
+name: Publish ARTHEX Build 13 (approved testing release)
+on:
+  push:
+    branches: ['release/v0.4-dev.4-testing']
+    paths: ['.github/workflows/publish-build-13.yml']
+permissions:
+  actions: read
+  contents: write
+concurrency:
+  group: arthex-build-13-publish
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-24.04
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: suharshkale99/Arthex-mobile
+      SOURCE: e1a95801ffa6f9012616564bdae0b09895a6cc26
+      TAG: v0.4.0-dev.4
+    steps:
+      - name: Fetch and verify the exact signed CI artifact
+        run: |
+          set -euo pipefail
+          gh api "repos/$REPO/actions/runs/51526850353" | jq -e --arg source "$SOURCE" '.conclusion == "success" and .head_sha == $source' > /dev/null
+          gh api "repos/$REPO/actions/artifacts/17744365949" | jq -e --arg source "$SOURCE" '.expired == false and .workflow_run.head_sha == $source and .workflow_run.id == 51526850353 and .digest == "sha256:d18bee89a9def56623b91299b8939272c5344f6ad564a418e49568f26c168d23"' > /dev/null
+          gh api "repos/$REPO/actions/artifacts/17744365949/zip" > candidate.zip
+          echo 'd18bee89a9def56623b91299b8939272c5344f6ad564a418e49568f26c168d23  candidate.zip' | sha256sum -c -
+          unzip -q candidate.zip -d release
+          test -s release/arthex-13.apk
+          (cd release; sed 's|  release/|  |' SHA256SUMS | sha256sum -c -)
+          grep -F "package: name='com.arthex.bridge' versionCode='13' versionName='0.4.0-dev.4'" release/package.txt
+      - name: Prepare and verify draft release
+        run: |
+          set -euo pipefail
+          if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to replace it."
+            exit 1
+          fi
+          cat > notes.md <<'EOF'
+          **Testing build — not yet validated on a physical device.**
+          
+          ARTHEX Mobile 0.4.0-dev.4 (Build 13). Paper trading only. Adds research and performance views, corporate-events CSV import, historical replay coverage, gap research and opportunity auditing.
+          
+          Automated tests and signed APK certificate comparison passed in CI. Real-market performance, historical data coverage and locked-screen operation remain unvalidated. No live-money orders are enabled.
+          
+          This release is marked as latest solely for compatibility with the existing in-app updater (which ignores GitHub prereleases). It is not a stable production recommendation.
+          
+          Install over the previous signed version; do not uninstall first. Review the research and paper-trading features before relying on them.
+          EOF
+          gh release create "$TAG" --repo "$REPO" --target "$SOURCE" --title "ARTHEX v0.4.0-dev.4 — Build 13 (Testing)" --notes-file notes.md --draft
+          gh release upload "$TAG" release/arthex-13.apk release/SHA256SUMS --repo "$REPO"
+          ID=$(gh release view "$TAG" --repo "$REPO" --json databaseId --jq .databaseId)
+          HASH=$(sha256sum release/arthex-13.apk | cut -d' ' -f1)
+          SIZE=$(stat -c%s release/arthex-13.apk)
+          gh api "repos/$REPO/releases/$ID/assets" | jq -e --arg hash "sha256:$HASH" --argjson size "$SIZE" 'any(.[]; .name == "arthex-13.apk" and .state == "uploaded" and .digest == $hash and .size == $size and .id > 0)' > /dev/null
+      - name: Publish and verify updater endpoint
+        run: |
+          set -euo pipefail
+          gh release edit "$TAG" --repo "$REPO" --draft=false --prerelease=false --latest
+          HASH=$(sha256sum release/arthex-13.apk | cut -d' ' -f1)
+          SIZE=$(stat -c%s release/arthex-13.apk)
+          gh api "repos/$REPO/releases/latest" | jq -e --arg tag "$TAG" --arg hash "sha256:$HASH" --argjson size "$SIZE" '.tag_name == $tag and .draft == false and .prerelease == false and any(.assets[]; .name == "arthex-13.apk" and .state == "uploaded" and .digest == $hash and .size == $size and .id > 0)'
+          gh api "repos/$REPO/commits/$TAG" --jq .sha | grep -Fx "$SOURCE"
+          gh release view "$TAG" --repo "$REPO" --json url,tagName,isDraft,isPrerelease,assets
