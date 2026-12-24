@@ -15,8 +15,8 @@ public final class ReplayActivity extends Activity {
  private TextView output;private Button pick,export;private EditText holdout;private android.net.Uri manifestUri;
  @Override public void onCreate(Bundle b){
   super.onCreate(b);getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);
-  ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,24,24,24);panel.setBackgroundColor(MainActivity.BG);scroll.addView(panel);setContentView(scroll);
-  TextView title=new TextView(this);title.setText("Historical replay");title.setTextSize(26);title.setTextColor(MainActivity.INK);panel.addView(title);
+  ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding((int)(16*getResources().getDisplayMetrics().density),(int)(16*getResources().getDisplayMetrics().density),(int)(16*getResources().getDisplayMetrics().density),(int)(16*getResources().getDisplayMetrics().density));panel.setBackgroundColor(MainActivity.BG);scroll.addView(panel);setContentView(scroll);
+  TextView title=new TextView(this);title.setText("Historical replay");title.setTextSize(23);title.setTextColor(MainActivity.INK);panel.addView(title);
   TextView note=new TextView(this);note.setText("Import timestamped option quote CSV. Imported validation flags are not independently verified. No historical data is bundled.");note.setTextColor(MainActivity.MUTED);panel.addView(note);
   holdout=new EditText(this);holdout.setHint("Optional holdout start YYYY-MM-DD (compare policies)");holdout.setTextColor(MainActivity.INK);holdout.setHintTextColor(MainActivity.MUTED);panel.addView(holdout);
   pick=new Button(this);pick.setText("Choose CSV");panel.addView(pick);pick.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("text/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,40);});

@@ -9,9 +9,9 @@ final class NavIcon extends View {
  void path(Canvas c,float... pts){Path p=new Path();p.moveTo(pts[0],pts[1]);for(int i=2;i<pts.length;i+=2)p.lineTo(pts[i],pts[i+1]);c.drawPath(p,paint);}
  @Override protected void onDraw(Canvas c){
   super.onDraw(c);float d=getResources().getDisplayMetrics().density;float size=24*d;
-  if(selected){paint.setStyle(Paint.Style.FILL);paint.setColor(0xff153b3d);c.drawRoundRect((getWidth()-40*d)/2,5*d,(getWidth()+40*d)/2,getHeight()-7*d,12*d,12*d,paint);}
+  if(isSelected()){paint.setStyle(Paint.Style.FILL);paint.setColor(MainActivity.SOFT);c.drawRoundRect((getWidth()-40*d)/2,5*d,(getWidth()+40*d)/2,getHeight()-7*d,12*d,12*d,paint);}
   c.save();c.translate((getWidth()-size)/2,(getHeight()-size)/2);c.scale(size/24,size/24);
-  paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setColor(selected?MainActivity.TEAL:MainActivity.MUTED);
+  paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);paint.setStrokeCap(Paint.Cap.ROUND);paint.setStrokeJoin(Paint.Join.ROUND);paint.setColor((isSelected()||kind==5)?MainActivity.GOLD:MainActivity.MUTED);
   switch(kind){
    case 0: path(c,3,11,12,3,21,11);path(c,5,10,5,21,10,21,10,15,14,15,14,21,19,21,19,10);break;
    case 1: path(c,3,4,3,20,21,20);path(c,6,15,10,10,14,13,21,6);path(c,17,6,21,6,21,10);break;
@@ -23,3 +23,4 @@ final class NavIcon extends View {
   c.restore();
  }
 }
+

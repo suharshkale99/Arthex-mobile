@@ -18,12 +18,12 @@ public final class ResearchHubActivity extends Activity {
  private TextView output;private EditText filter;private Button importCsv;private boolean busy;
  private LinearLayout panel,root,events;
  private int dp(int x){return (int)(getResources().getDisplayMetrics().density*x+.5f);}
- private void action(String text,Runnable fn){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setTextColor(MainActivity.INK);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(MainActivity.PANEL);bg.setCornerRadius(dp(12));b.setBackground(bg);b.setMinHeight(dp(48));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));panel.addView(b,lp);b.setOnClickListener(v->fn.run());}
- private TextView label(String text,int size,int color){TextView t=new TextView(this);t.setText(text);t.setTextColor(color);t.setTextSize(size);panel.addView(t);return t;}
+ private void action(String text,Runnable fn){Button b=new Button(this);b.setAllCaps(false);b.setTextSize(13);b.setBackgroundTintList(null);b.setText(text);b.setTextColor(MainActivity.INK);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(MainActivity.SOFT);bg.setCornerRadius(dp(12));android.graphics.drawable.GradientDrawable off=new android.graphics.drawable.GradientDrawable();off.setColor(MainActivity.DISABLED);off.setCornerRadius(dp(12));android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();states.addState(new int[]{-android.R.attr.state_enabled},off);states.addState(new int[]{},bg);b.setBackground(states);b.setMinHeight(dp(48));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));panel.addView(b,lp);b.setOnClickListener(v->fn.run());}
+ private TextView label(String text,int size,int color){TextView t=new TextView(this);t.setText(text);t.setTextColor(color);t.setTextSize(MainActivity.compactSize(size));panel.addView(t);return t;}
  interface Job{String run()throws Exception;}
  private void work(Job task){if(busy)return;busy=true;output.setText("Loading…");worker.submit(()->{String msg;try{msg=task.run();}catch(Exception e){msg="Research unavailable: "+e.getClass().getSimpleName()+". Existing data retained.";}String result=msg;runOnUiThread(()->{busy=false;if(!isFinishing()&&!isDestroyed())output.setText(result);});});}
  @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);ScrollView scroll=new ScrollView(this);panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(16),dp(16),dp(16),dp(16));panel.setBackgroundColor(MainActivity.BG);scroll.addView(panel);setContentView(scroll);
-  action("‹ Settings",this::finish);label("Research & performance",24,MainActivity.INK);label("Private research • paper only",13,MainActivity.TEAL);
+  action("‹ Settings",this::finish);label("Research & performance",24,MainActivity.INK);label("Private research • paper only",13,MainActivity.GOLD);
   label("Performance",18,MainActivity.INK);
   action("Paper performance report",()->work(()->PerformanceReport.report(this)));
   action("Observed missed movers",()->work(()->{try(OpportunityAudit a=new OpportunityAudit(this)){return a.report();}}));
@@ -45,7 +45,7 @@ public final class ResearchHubActivity extends Activity {
   action("Open official NSE calendar",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(EventCalendar.SOURCE)));}catch(Exception e){output.setText("Browser unavailable.");}});
   importCsv=new Button(this);importCsv.setAllCaps(false);importCsv.setText("Import official CSV");panel.addView(importCsv);
   importCsv.setOnClickListener(v->{if(busy)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,60);});
-  filter=new EditText(this);filter.setSingleLine(true);filter.setHint("Search symbol or company");filter.setTextColor(MainActivity.INK);filter.setHintTextColor(MainActivity.MUTED);panel.addView(filter);
+  filter=new EditText(this);filter.setSingleLine(true);filter.setTextSize(13);filter.setHint("Search symbol or company");filter.setTextColor(MainActivity.INK);filter.setHintTextColor(MainActivity.MUTED);panel.addView(filter);
   action("Show upcoming meetings",()->{String query=filter.getText().toString();work(()->calendar(query));});
   panel=root;output=label("Choose a report or import a calendar.",14,MainActivity.INK);output.setTextIsSelectable(true);
  }

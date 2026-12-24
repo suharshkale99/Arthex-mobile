@@ -12,8 +12,10 @@ import java.util.Locale;
 import java.util.concurrent.*;
 import org.json.*;
 public class MainActivity extends Activity {
- static final int BG=0xff0a101b,PANEL=0xff151e2b,INK=0xfff3f6fb,MUTED=0xffa5b2c5,TEAL=0xff59e3b6,RED=0xffff8797,BLUE=0xff91b8ff;
- static final int LINE=0xff283749,SOFT=0xff1d2a3a;
+ static final int BG=0xff071426,PANEL=0xff10233d,INK=0xffeef2fa,MUTED=0xffa4b5ce,GOLD=0xffd9b765,TEAL=0xff70dba9,RED=0xffff8797,BLUE=0xff91b8ff;
+ static final int LINE=0xff263b55,SOFT=0xff203650,DISABLED=0xff414852;
+ static int compactSize(int size){return size>=24?size-3:size>=18?size-2:size>=14?size-1:Math.max(11,size);}
+ static int pnlColor(double pnl){return pnl>0?TEAL:pnl<0?RED:INK;}
  LinearLayout root,body,nav; ScrollView scroll; NavIcon settingsIcon; TextView live,homeStatus; String settingsFrom="Overview",rejectedFrom="Paper"; boolean advancedOpen; String stockQuery=""; int stockLimit=30; JSONObject report; String page="Overview"; boolean busy,cacheReading,restored; long seenRevision=-1; String scanError=""; final ExecutorService worker=Executors.newSingleThreadExecutor();
  int dp(float n){return (int)(n*getResources().getDisplayMetrics().density+.5f);}
  GradientDrawable bg(int c,int radius){GradientDrawable d=new GradientDrawable();d.setColor(c);d.setCornerRadius(dp(radius));return d;}
@@ -22,21 +24,21 @@ public class MainActivity extends Activity {
  LinearLayout row(LinearLayout parent){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);parent.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
  void line(LinearLayout p){View v=new View(this);v.setBackgroundColor(LINE);p.addView(v,new LinearLayout.LayoutParams(-1,dp(1)));}
  void section(String title){TextView t=label(body,title,19,INK,true);t.setPadding(0,dp(16),0,dp(5));}
- void metricTile(LinearLayout r,String name,String value,int color){LinearLayout c=column();c.setPadding(dp(13),dp(12),dp(12),dp(12));c.setBackground(outline(PANEL,15,LINE));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));r.addView(c,lp);label(c,name,12,MUTED,false);TextView amount=label(c,value,22,color,true);amount.setMaxLines(1);amount.setAutoSizeTextTypeUniformWithConfiguration(12,22,1,android.util.TypedValue.COMPLEX_UNIT_SP);}
- void listLink(LinearLayout parent,String title,String subtitle,Runnable click){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(2),dp(12),dp(2),dp(12));r.setMinimumHeight(dp(52));parent.addView(r,new LinearLayout.LayoutParams(-1,-2));LinearLayout main=column();r.addView(main,new LinearLayout.LayoutParams(0,-2,1));label(main,title,15,INK,true);if(!subtitle.isEmpty())label(main,subtitle,12,MUTED,false);label(r,"›",24,MUTED,false);clickable(r,title,click);line(parent);}
+ void metricTile(LinearLayout r,String name,String value,int color){LinearLayout c=column();c.setPadding(dp(13),dp(12),dp(12),dp(12));c.setBackground(outline(PANEL,15,LINE));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,-2,1);lp.setMargins(dp(3),dp(3),dp(3),dp(3));r.addView(c,lp);label(c,name,12,MUTED,false);TextView amount=label(c,value,22,color,true);amount.setMaxLines(1);amount.setAutoSizeTextTypeUniformWithConfiguration(12,20,1,android.util.TypedValue.COMPLEX_UNIT_SP);}
+ void listLink(LinearLayout parent,String title,String subtitle,Runnable click){LinearLayout r=new LinearLayout(this);r.setGravity(Gravity.CENTER_VERTICAL);r.setPadding(dp(2),dp(12),dp(2),dp(12));r.setMinimumHeight(dp(52));parent.addView(r,new LinearLayout.LayoutParams(-1,-2));LinearLayout main=column();r.addView(main,new LinearLayout.LayoutParams(0,-2,1));label(main,title,15,INK,true);if(!subtitle.isEmpty())label(main,subtitle,12,MUTED,false);label(r,"›",24,GOLD,false);clickable(r,title,click);line(parent);}
  void go(String target){if(!page.equals(target)){page=target;scroll.scrollTo(0,0);render();}}
  void openSettings(){if(page.equals("Settings"))go(settingsFrom);else{settingsFrom=page;go("Settings");}}
  void openDecisions(){rejectedFrom=page;go("Rejected");}
  @Override public void onBackPressed(){if(page.equals("Settings")){go(settingsFrom);return;}if(page.equals("Rejected")){go(rejectedFrom);return;}if(!page.equals("Overview")){go("Overview");return;}super.onBackPressed();}
 
- TextView label(LinearLayout parent,String s,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextColor(color);v.setTextSize(size);v.setPadding(0,dp(3),0,dp(3));if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);parent.addView(v);return v;}
+ TextView label(LinearLayout parent,String s,int size,int color,boolean bold){TextView v=new TextView(this);v.setText(s);v.setTextColor(color);v.setTextSize(compactSize(size));v.setPadding(0,dp(3),0,dp(3));if(bold)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);parent.addView(v);return v;}
  LinearLayout card(LinearLayout parent){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setBackground(outline(PANEL,18,LINE));c.setPadding(dp(16),dp(14),dp(16),dp(14));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(6),0,dp(8));parent.addView(c,lp);return c;}
- Button action(LinearLayout parent,String s,Runnable r,boolean primary){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{0xffa1a6ae,primary?BG:INK}));android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();states.addState(new int[]{-android.R.attr.state_enabled},bg(0xff414852,14));states.addState(new int[]{},bg(primary?TEAL:PANEL,14));b.setBackground(states);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48));lp.setMargins(0,dp(6),0,dp(6));parent.addView(b,lp);b.setOnClickListener(v->r.run());return b;}
+ Button action(LinearLayout parent,String s,Runnable r,boolean primary){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextSize(13);b.setBackgroundTintList(null);b.setTextColor(new android.content.res.ColorStateList(new int[][]{new int[]{-android.R.attr.state_enabled},new int[]{}},new int[]{0xffa1a6ae,primary?BG:INK}));android.graphics.drawable.StateListDrawable states=new android.graphics.drawable.StateListDrawable();states.addState(new int[]{-android.R.attr.state_enabled},bg(DISABLED,14));states.addState(new int[]{},bg(primary?GOLD:SOFT,14));b.setBackground(states);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);b.setMinHeight(dp(48));lp.setMargins(0,dp(6),0,dp(6));parent.addView(b,lp);b.setOnClickListener(v->r.run());return b;}
  String number(double d){return String.format(Locale.ENGLISH,"%,.2f",d);}
  @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);getWindow().setStatusBarColor(BG);getWindow().setNavigationBarColor(BG);
    root=column();root.setPadding(dp(14),dp(7),dp(14),dp(5));root.setBackgroundColor(BG);setContentView(root);
    LinearLayout top=row(root);top.setPadding(dp(2),dp(3),dp(2),dp(7));LinearLayout brand=column();top.addView(brand,new LinearLayout.LayoutParams(0,-2,1));
-   label(brand,"ARTHEX · PAPER",21,INK,true);live=label(brand,"Ready",11,TEAL,true);live.setMaxLines(2);live.setEllipsize(android.text.TextUtils.TruncateAt.END);
+   label(brand,"ARTHEX · PAPER",21,GOLD,true);live=label(brand,"Ready",11,MUTED,true);live.setMaxLines(2);live.setEllipsize(android.text.TextUtils.TruncateAt.END);
    settingsIcon=new NavIcon(this,5,false);settingsIcon.setContentDescription("Settings");settingsIcon.setTooltipText("Settings");settingsIcon.setFocusable(true);settingsIcon.setClickable(true);settingsIcon.setBackground(outline(PANEL,14,LINE));top.addView(settingsIcon,new LinearLayout.LayoutParams(dp(48),dp(48)));settingsIcon.setOnClickListener(v->openSettings());
    line(root);
    scroll=new ScrollView(this);scroll.setFillViewport(true);body=column();body.setPadding(0,dp(10),0,dp(12));scroll.addView(body);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
@@ -47,8 +49,8 @@ public class MainActivity extends Activity {
    body.removeAllViews();nav.removeAllViews();homeStatus=null;paperStatus=null;paperNotifications=null;startButton=null;stopButton=null;
    String[] names={"Overview","Scanner","Paper","News"},titles={"Home","Scan","Paper","News"};int[] kinds={0,1,2,4};
    for(int i=0;i<names.length;i++){String n=names[i];boolean active=n.equals(page);LinearLayout tab=column();tab.setGravity(Gravity.CENTER);tab.setBackground(bg(active?SOFT:BG,14));NavIcon icon=new NavIcon(this,kinds[i],active);icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);tab.addView(icon,new LinearLayout.LayoutParams(-1,dp(32)));
-    TextView caption=label(tab,titles[i],10,active?TEAL:MUTED,active);caption.setGravity(Gravity.CENTER);caption.setPadding(0,0,0,dp(4));caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);tab.setContentDescription(titles[i]+(active?", selected":""));tab.setSelected(active);tab.setFocusable(true);tab.setClickable(true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,Math.max(dp(52),dp(32)+(int)(18*getResources().getDisplayMetrics().scaledDensity)),1);lp.setMargins(dp(3),0,dp(3),0);nav.addView(tab,lp);tab.setOnClickListener(v->go(n));}
-   settingsIcon.setContentDescription(page.equals("Settings")?"Close settings":"Settings");settingsIcon.setSelected(page.equals("Settings"));
+    TextView caption=label(tab,titles[i],10,active?GOLD:MUTED,active);caption.setGravity(Gravity.CENTER);caption.setPadding(0,0,0,dp(4));caption.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);tab.setContentDescription(titles[i]+(active?", selected":""));tab.setSelected(active);tab.setFocusable(true);tab.setClickable(true);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,Math.max(dp(52),dp(32)+(int)(18*getResources().getDisplayMetrics().scaledDensity)),1);lp.setMargins(dp(3),0,dp(3),0);nav.addView(tab,lp);tab.setOnClickListener(v->go(n));}
+   settingsIcon.setContentDescription(page.equals("Settings")?"Close settings":"Settings");settingsIcon.setSelected(page.equals("Settings"));settingsIcon.invalidate();
    nav.setVisibility(page.equals("Settings")||page.equals("Rejected")?View.GONE:View.VISIBLE);
    if(page.equals("Settings")){renderSettings();return;}
    if(page.equals("Rejected")){renderRejected();return;}
@@ -69,16 +71,20 @@ public class MainActivity extends Activity {
   if(report!=null){String decision=report.optString("decision");if(!decision.isEmpty()){TextView t=label(parent,decision,12,BLUE,true);t.setMaxLines(3);t.setEllipsize(android.text.TextUtils.TruncateAt.END);}String error=report.optString("error");if(!error.isEmpty())label(parent,error,12,RED,false);}
  }
  void renderHome(){
-  label(body,"Dashboard",27,INK,true);
+  label(body,"Dashboard",26,INK,true);
+  LinearLayout balance=card(body);
+  GradientDrawable hero=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff173454,PANEL});hero.setCornerRadius(dp(18));hero.setStroke(dp(1),LINE);balance.setBackground(hero);
+  label(balance,"Available paper cash",13,MUTED,false);
+  try(PaperLedger ledger=new PaperLedger(this)){JSONObject p=ledger.summary();JSONObject active=ledger.active();double net=p.getDouble("realized_pnl");
+   label(balance,"₹"+number(p.getDouble("cash")),30,GOLD,true);line(balance);
+   LinearLayout stats=row(balance);metricTile(stats,"Today's P&L","₹"+number(net),pnlColor(net));metricTile(stats,"Open positions",active==null?"0":"1",INK);
+  }catch(Exception e){label(balance,"—",30,MUTED,true);label(balance,"Paper ledger unavailable",12,RED,false);}
   LinearLayout session=card(body);label(session,"Paper session",16,INK,true);homeStatus=label(session,PaperService.state,13,PaperService.running?TEAL:BLUE,false);refreshHomeStatus();
   action(session,"Open paper trading",()->go("Paper"),true);
-  LinearLayout stats=row(body);
-  try(PaperLedger ledger=new PaperLedger(this)){JSONObject p=ledger.summary();double net=p.getDouble("realized_pnl");metricTile(stats,"Paper cash","₹"+number(p.getDouble("cash")),INK);metricTile(stats,"Today's P&L","₹"+number(net),net>=0?TEAL:RED);}catch(Exception e){metricTile(stats,"Paper cash","—",MUTED);metricTile(stats,"Today's P&L","—",MUTED);label(body,"Paper ledger unavailable",12,RED,false);}
   section("Market scanner");LinearLayout market=card(body);snapshotStatus(market);coverage(market);action(market,"Open scanner",()->go("Scanner"),false);
   JSONArray rows=report==null?null:report.optJSONArray("rows");
-  section("Watchlist");if(rows==null||rows.length()==0){LinearLayout empty=card(body);label(empty,"No saved scan",15,MUTED,false);return;}
+  section("Watchlist · saved scan");if(rows==null||rows.length()==0){LinearLayout empty=card(body);label(empty,"No saved scan",15,MUTED,false);return;}
   for(int i=0;i<Math.min(rows.length(),3);i++){JSONObject r=rows.optJSONObject(i);if(r!=null)stockCard(body,r,i+1);}
-  LinearLayout more=card(body);listLink(more,"All ranked stocks","",()->go("Scanner"));
  }
  void refreshHomeStatus(){if(homeStatus!=null&&page.equals("Overview")){homeStatus.setText((PaperService.running?"Running · ":"Inactive · ")+PaperService.state);homeStatus.setTextColor(PaperService.running?TEAL:BLUE);}}
  void renderSettings(){
@@ -100,7 +106,7 @@ public class MainActivity extends Activity {
   label(s,"Deep: technical + options · Quick: quote overview",11,MUTED,false);
   LinearLayout decisions=card(body);listLink(decisions,"Trade decisions","Full considered and rejected history",this::openDecisions);
   section("Ranked stocks");
-  EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setHint("Search symbol");search.setContentDescription("Search ranked stocks");search.setText(stockQuery);search.setTextSize(14);search.setPadding(dp(14),dp(5),dp(14),dp(5));search.setBackground(outline(PANEL,13,LINE));body.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
+  EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setHint("Search symbol");search.setContentDescription("Search ranked stocks");search.setText(stockQuery);search.setTextSize(13);search.setPadding(dp(14),dp(5),dp(14),dp(5));search.setBackground(outline(PANEL,13,LINE));body.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
   LinearLayout results=column();body.addView(results);renderStockResults(results);
   search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int d){}public void onTextChanged(CharSequence s,int a,int b,int c){stockQuery=s.toString();stockLimit=30;renderStockResults(results);}public void afterTextChanged(android.text.Editable e){}});
  }
@@ -125,7 +131,7 @@ public class MainActivity extends Activity {
  String stockState(JSONObject r){JSONArray reasons=r.optJSONArray("validation_reasons");if(r.optBoolean("paper_entered"))return "Paper entry";if("PASS".equals(r.optString("validation"))&&(reasons==null||reasons.length()==0))return "Evidence pass";return r.has("technical_score")?"Watch / reject":"Not analysed";}
  void stockDetails(JSONObject r){
   detailDialog(r.optString("symbol"),c->{
-   label(c,"Saved research · not live",12,BLUE,true);label(c,"₹"+metric(r.optDouble("last"))+"  ·  "+metric(r.optDouble("pct"))+"%",25,INK,true);
+   label(c,"Saved research · not live",12,BLUE,true);label(c,"₹"+metric(r.optDouble("last"))+"  ·  "+metric(r.optDouble("pct"))+"%",23,INK,true);
    label(c,stockState(r),15,r.optBoolean("paper_entered")?TEAL:BLUE,true);
    label(c,r.optString("setup",r.optString("research_reason","Not analysed")),14,MUTED,false);
    if(r.has("technical_score")){label(c,"Direction "+r.optString("side","Unknown")+"  ·  Score "+r.optInt("technical_score")+"/100",13,INK,false);label(c,"Trigger ₹"+metric(r.optDouble("trigger"))+"  ·  Invalidation ₹"+metric(r.optDouble("invalidation")),13,INK,false);}
@@ -137,7 +143,7 @@ public class MainActivity extends Activity {
  }
  void detailDialog(String title,java.util.function.Consumer<LinearLayout> render){
   ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(20),dp(8),dp(20),dp(12));panel.setBackgroundColor(PANEL);scroll.addView(panel);render.accept(panel);
-  AlertDialog dialog=new AlertDialog.Builder(this,AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle(title).setView(scroll).setPositiveButton("Close",null).create();
+  AlertDialog dialog=new AlertDialog.Builder(this).setTitle(title).setView(scroll).setPositiveButton("Close",null).create();
   dialog.show();dialog.getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);
  }
  void stockEvidence(JSONObject r){
@@ -153,7 +159,7 @@ public class MainActivity extends Activity {
  String newsTime(JSONObject n){long ms=n.optLong("published_time");return ms>0?Instant.ofEpochMilli(ms).atZone(Upstox.IST).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM HH:mm"))+" IST":"Time unavailable";}
  void renderNews(){
   label(body,"News",27,INK,true);label(body,report==null?"No scan yet":"Saved scan · "+snapshotTime()+" · "+report.optString("news_status"),12,MUTED,false);
-  EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setTextSize(15);search.setHint("Search stock name / symbol");search.setContentDescription("Search news by stock");search.setPadding(dp(14),dp(8),dp(14),dp(8));search.setBackground(bg(PANEL,12));search.setText(newsQuery);body.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
+  EditText search=new EditText(this);search.setSingleLine(true);search.setTextColor(INK);search.setHintTextColor(MUTED);search.setTextSize(13);search.setHint("Search stock name / symbol");search.setContentDescription("Search news by stock");search.setPadding(dp(14),dp(8),dp(14),dp(8));search.setBackground(bg(PANEL,12));search.setText(newsQuery);body.addView(search,new LinearLayout.LayoutParams(-1,dp(48)));
   LinearLayout results=new LinearLayout(this);results.setOrientation(1);body.addView(results);renderNewsResults(results,newsQuery);
   search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int count,int after){}public void onTextChanged(CharSequence s,int a,int before,int count){newsQuery=s.toString();renderNewsResults(results,newsQuery);}public void afterTextChanged(android.text.Editable e){}});
  }
@@ -244,23 +250,23 @@ public class MainActivity extends Activity {
    stopButton=action(session,"Stop paper session",()->{new PaperSessionStore(this).disarm();if(PaperService.running){startService(new Intent(this,PaperService.class).setAction("STOP"));Toast.makeText(this,"Stop requested",Toast.LENGTH_SHORT).show();}else{Toast.makeText(this,"No active paper session",Toast.LENGTH_SHORT).show();}refreshPaperStatus();},false);
    label(session,"₹20,000 daily allocation · ₹6,000 planned risk",12,MUTED,false);refreshPaperStatus();
    try(PaperLedger ledger=new PaperLedger(this)){JSONObject summary=ledger.summary();LinearLayout stats=card(body);
-    label(stats,"Available paper cash ₹"+number(summary.getDouble("cash")),20,INK,true);
-    double cumulative=summary.getDouble("cumulative_realized_pnl");label(stats,"Cumulative P&L ₹"+number(cumulative),16,cumulative>=0?TEAL:RED,true);
-    double pnl=summary.getDouble("realized_pnl");label(stats,"Realized P&L ₹"+number(pnl),20,pnl>=0?TEAL:RED,true);
+    label(stats,"Available paper cash",12,MUTED,false);label(stats,"₹"+number(summary.getDouble("cash")),24,GOLD,true);
+    double cumulative=summary.getDouble("cumulative_realized_pnl");label(stats,"Cumulative P&L ₹"+number(cumulative),16,pnlColor(cumulative),true);
+    double pnl=summary.getDouble("realized_pnl");label(stats,"Realized P&L ₹"+number(pnl),20,pnlColor(pnl),true);
     label(stats,"Closed trades "+summary.getInt("closed")+" • wins "+summary.getInt("wins")+" • estimated ₹200 round-trip costs",12,MUTED,false);
     JSONObject p=ledger.active();LinearLayout c=card(body);
     label(c,p==null?"No open paper position":p.getString("name"),18,INK,true);
     if(p!=null){label(c,p.optString("status","OPEN"),13,BLUE,true);if(!p.isNull("last_bid")){label(c,"Last bid ₹"+number(p.getDouble("last_bid"))+" • "+Instant.ofEpochMilli(p.getLong("last_quote_ms")).atZone(Upstox.IST),12,MUTED,false);}label(c,"Entry ₹"+number(p.getDouble("entry_ask"))+" • lot "+p.getInt("lot"),14,INK,false);label(c,"Stop ₹"+number(p.getDouble("stop"))+" • target ₹"+number(p.getDouble("target")),14,MUTED,false);label(c,"Exit deadline "+Instant.ofEpochMilli(p.getLong("deadline_ms")).atZone(Upstox.IST),12,BLUE,false);if(System.currentTimeMillis()>=p.getLong("deadline_ms"))label(c,"CRITICAL • unresolved exit",14,RED,true);}
-   paperMenu();
    JSONArray h=summary.getJSONArray("history");label(body,"Today's closed positions",19,INK,true);
-    for(int i=0;i<h.length();i++){JSONObject x=h.getJSONObject(i);LinearLayout item=card(body);double gain=x.getDouble("pnl");label(item,x.getString("name")+" • "+x.getString("reason"),16,INK,true);label(item,"₹"+number(x.getDouble("entry"))+" → ₹"+number(x.getDouble("exit"))+" • lot "+x.getInt("lot"),13,MUTED,false);label(item,"Net estimated P&L ₹"+number(gain),15,gain>=0?TEAL:RED,true);label(item,Instant.ofEpochMilli(x.getLong("exit_ms")).atZone(Upstox.IST).toString(),11,MUTED,false);}
-   }catch(Exception e){label(body,"Position database unavailable",14,RED,true);paperMenu();}
+    for(int i=0;i<h.length();i++){JSONObject x=h.getJSONObject(i);LinearLayout item=card(body);double gain=x.getDouble("pnl");label(item,x.getString("name")+" • "+x.getString("reason"),16,INK,true);label(item,"₹"+number(x.getDouble("entry"))+" → ₹"+number(x.getDouble("exit"))+" • lot "+x.getInt("lot"),13,MUTED,false);label(item,"Net estimated P&L ₹"+number(gain),15,pnlColor(gain),true);label(item,Instant.ofEpochMilli(x.getLong("exit_ms")).atZone(Upstox.IST).toString(),11,MUTED,false);}
+   }catch(Exception e){label(body,"Position database unavailable",14,RED,true);}
+   paperMenu();
  }
  void paperMenu(){
    LinearLayout menu=card(body);listLink(menu,"Trade decisions","Considered and rejected trades",this::openDecisions);listLink(menu,"More actions","Refresh, test alert or share report",this::paperMore);
  }
  void paperMore(){
-  new AlertDialog.Builder(this,AlertDialog.THEME_DEVICE_DEFAULT_DARK).setTitle("Paper tools").setItems(new String[]{"Refresh positions","Test notification","Share paper report"},(d,i)->{
+  new AlertDialog.Builder(this).setTitle("Paper tools").setItems(new String[]{"Refresh positions","Test notification","Share paper report"},(d,i)->{
    if(i==0)render();else if(i==1)testPaperNotification();else worker.submit(()->{try{String reportText=ResearchExports.paper(this).toString(2);runOnUiThread(()->{Intent intent=new Intent(Intent.ACTION_SEND);intent.setType("text/plain");intent.putExtra(Intent.EXTRA_TEXT,reportText);startActivity(Intent.createChooser(intent,"Share private paper report"));});}catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Report unavailable",Toast.LENGTH_SHORT).show());}});
   }).show();
  }
@@ -278,8 +284,8 @@ public class MainActivity extends Activity {
  void auditRow(LinearLayout parent,String name,String time,String reason,boolean header){
    LinearLayout row=new LinearLayout(this);row.setOrientation(LinearLayout.HORIZONTAL);row.setPadding(0,dp(8),0,dp(8));
    String[] values={name,time,reason};float[] weights={1.05f,.85f,2f};
-   for(int i=0;i<3;i++){TextView v=new TextView(this);v.setText(values[i]);v.setTextColor(header?TEAL:INK);v.setTextSize(11);v.setPadding(dp(3),0,dp(3),0);if(header)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);row.addView(v,new LinearLayout.LayoutParams(0,-2,weights[i]));}
-   parent.addView(row);View line=new View(this);line.setBackgroundColor(0xff304158);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
+   for(int i=0;i<3;i++){TextView v=new TextView(this);v.setText(values[i]);v.setTextColor(header?GOLD:INK);v.setTextSize(11);v.setPadding(dp(3),0,dp(3),0);if(header)v.setTypeface(Typeface.DEFAULT,Typeface.BOLD);row.addView(v,new LinearLayout.LayoutParams(0,-2,weights[i]));}
+   parent.addView(row);View line=new View(this);line.setBackgroundColor(LINE);parent.addView(line,new LinearLayout.LayoutParams(-1,dp(1)));
  }
  void scan(boolean full){if(busy)return;busy=true;scanError="";live.setText("SCANNING • starting");render();worker.submit(()->{try{JSONObject r=PaperRunner.scan(this,m->runOnUiThread(()->live.setText(m)),full,false);runOnUiThread(()->{busy=false;if(r.optBoolean("snapshot_saved")){report=r;restored=false;seenRevision=new ScanStore(this).revision();scanError="";}else{scanError="Latest scan not saved — "+r.optString("snapshot_error","empty or failed scan")+". Previous snapshot retained.";if(report==null)report=r;}live.setText("SCAN FINISHED • RESEARCH SNAPSHOT");render();});}catch(Exception e){runOnUiThread(()->{busy=false;scanError="Scan failed — previous snapshot retained";live.setText("SCAN BLOCKED • "+(e instanceof java.io.IOException?e.getMessage():"check provider token or data"));render();});}});}
  @Override protected void onDestroy(){paperUi.removeCallbacksAndMessages(null);worker.shutdownNow();super.onDestroy();}

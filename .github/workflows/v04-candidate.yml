@@ -1,4 +1,4 @@
-name: Signed ARTHEX v0.4 dev.7 testing candidate
+name: Signed ARTHEX v0.4 dev.8 testing candidate
 on:
   push:
     branches: ['feature/v0.4-remote-review']
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: arthex-v04-dev7-testing
+  group: arthex-v04-dev8-testing
   cancel-in-progress: false
 jobs:
   validate:
@@ -49,19 +49,52 @@ jobs:
           B="$ANDROID_HOME/build-tools/35.0.0"
           "$B/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
           mkdir -p release
-          "$B/apksigner" sign --ks "$K" --ks-key-alias arthex --ks-pass env:PASSWORD --key-pass env:PASSWORD --out release/arthex-16.apk "$RUNNER_TEMP/aligned.apk"
-          "$B/apksigner" verify --verbose release/arthex-16.apk
+          "$B/apksigner" sign --ks "$K" --ks-key-alias arthex --ks-pass env:PASSWORD --key-pass env:PASSWORD --out release/arthex-17.apk "$RUNNER_TEMP/aligned.apk"
+          "$B/apksigner" verify --verbose release/arthex-17.apk
           gh release download v0.4.0-dev.6 --repo suharshkale99/Arthex-mobile --pattern arthex-15.apk --dir "$RUNNER_TEMP"
           "$B/apksigner" verify --print-certs "$RUNNER_TEMP/arthex-15.apk" > "$RUNNER_TEMP/baseline.txt"
-          "$B/apksigner" verify --print-certs release/arthex-16.apk > "$RUNNER_TEMP/candidate.txt"
+          "$B/apksigner" verify --print-certs release/arthex-17.apk > "$RUNNER_TEMP/candidate.txt"
           OLD_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/baseline.txt" | head -n1)
           NEW_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/candidate.txt" | head -n1)
           test -n "$OLD_CERT" && test "$OLD_CERT" = "$NEW_CERT"
-          "$B/aapt" dump badging release/arthex-16.apk > release/package.txt
-          grep -F "package: name='com.arthex.bridge' versionCode='16' versionName='0.4.0-dev.7'" release/package.txt
-          sha256sum release/arthex-16.apk > release/SHA256SUMS
+          "$B/aapt" dump badging release/arthex-17.apk > release/package.txt
+          grep -F "package: name='com.arthex.bridge' versionCode='17' versionName='0.4.0-dev.8'" release/package.txt
+          sha256sum release/arthex-17.apk > release/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
-          name: ARTHEX-v0.4-dev.7-signed-testing-only
+          name: ARTHEX-v0.4-dev.8-signed-testing-only
           path: release/
           if-no-files-found: error
+  publish:
+    needs: validate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: ARTHEX-v0.4-dev.8-signed-testing-only
+          path: release
+      - name: Publish signed Midnight Gold update
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG=v0.4.0-dev.8
+          APK=arthex-17.apk
+          (cd release && grep -F "package: name='com.arthex.bridge' versionCode='17' versionName='0.4.0-dev.8'" package.txt)
+          sha256sum -c release/SHA256SUMS
+          DIGEST="sha256:$(sha256sum "release/$APK" | cut -d' ' -f1)"
+          gh release create "$TAG" "release/$APK" release/SHA256SUMS --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --draft --title "ARTHEX v0.4.0-dev.8 — Midnight Gold (Build 17)" --notes "Midnight Gold theme across app-owned screens, compact typography, simplified dashboard and navigation. Strategy and risk rules unchanged. Signed Android testing release; physical-device testing pending."
+          ID=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" --jq ".[] | select(.tag_name == \"$TAG\" and .draft == true) | .id")
+          test -n "$ID"
+          for n in 1 2 3 4 5; do
+            ACTUAL=$(gh api "repos/$GITHUB_REPOSITORY/releases/$ID/assets" --jq ".[] | select(.name == \"$APK\" and .state == \"uploaded\") | .digest")
+            if test "$ACTUAL" = "$DIGEST"; then break; fi
+            sleep 3
+          done
+          test "$ACTUAL" = "$DIGEST"
+          gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --draft=false --latest
+          gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq '{tag_name,draft,prerelease,assets:[.assets[] | {name,state,digest}]}' > release/latest.json
+          jq -e --arg tag "$TAG" --arg apk "$APK" --arg digest "$DIGEST" '.tag_name==$tag and .draft==false and .prerelease==false and any(.assets[];.name==$apk and .state=="uploaded" and .digest==$digest)' release/latest.json
+          cat release/latest.json
