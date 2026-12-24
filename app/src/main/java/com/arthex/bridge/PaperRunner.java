@@ -7,6 +7,8 @@ import org.json.*;
 /** Shared single-flight scanner. Only an independently validated PASS may create a paper fill. */
 final class PaperRunner {
  static final ReentrantLock SCAN=new ReentrantLock();
+ static JSONObject monitorSession;
+ static synchronized JSONObject currentMonitorSession(Upstox api)throws Exception{long now=System.currentTimeMillis();if(monitorSession==null||!SignalMath.fresh(monitorSession.optLong("checked_at"),now,15000)||!monitorSession.optBoolean("broker_session_open"))monitorSession=EvidenceGate.session(api);return monitorSession;}
  static JSONObject quote(Upstox api,String key)throws Exception{
   JSONObject data=(JSONObject)Intelligence.payload(api,"market_quotes",Map.of("instrument_keys",key));
   for(Iterator<String> it=data.keys();it.hasNext();){JSONObject q=data.optJSONObject(it.next());if(q!=null&&key.equals(q.optString("instrument_token")))return q;}
@@ -36,6 +38,10 @@ final class PaperRunner {
       JSONObject session=EvidenceGate.session(api);
       JSONObject underlying=quote(api,row.getString("key"));JSONObject q=quote(api,option.getString("instrument_key"));
       long now=System.currentTimeMillis();double spot=underlying.optDouble("last_price"),trigger=row.optDouble("trigger"),invalid=row.optDouble("invalidation");String side=row.optString("side");int lot=option.getInt("lot");
+      double atr=row.optDouble("atr");double extension=("CE".equals(side)?spot-trigger:trigger-spot)/atr;
+      if(!Double.isFinite(extension)||extension>0.35)throw new java.io.IOException("Entry is already extended; do not chase");
+      // Completed structure must have been reviewed within the last two minutes.
+      long screened=row.optLong("finalist_checked_ms");if(screened<=0||now-screened>120000||screened>now)throw new java.io.IOException("Technical finalist review expired");
       if(!PaperPolicy.fresh(Research.quoteTime(underlying),now)||!Double.isFinite(spot)||!(("CE".equals(side)&&spot>trigger&&trigger>invalid)||("PE".equals(side)&&spot<trigger&&trigger<invalid)))throw new java.io.IOException("Entry trigger no longer valid");
       if(Research.quoteTime(q)>now||Research.quoteTime(underlying)>now)throw new java.io.IOException("Future quote timestamp");
       JSONObject buy=level(q,"buy"),sell=level(q,"sell");
@@ -60,8 +66,8 @@ final class PaperRunner {
    long now=System.currentTimeMillis();String key=p.getString("instrument");
    // Never manufacture a fill from a stale quote or after the recorded trading date.
    if(!PaperLedger.day(now).equals(PaperLedger.day(p.getLong("entry_ms")))||Instant.ofEpochMilli(now).atZone(Upstox.IST).toLocalTime().compareTo(LocalTime.of(15,0))>=0)return "CRITICAL: exit unresolved; no same-session valid fill";
-   Upstox api=new Upstox(new Vault(c));JSONObject session=EvidenceGate.session(api);
-   if(!session.optBoolean("broker_session_open"))return now>=p.getLong("deadline_ms")?"CRITICAL: exit due; session unverified":"Session unverified; waiting";
+   Upstox api=new Upstox(new Vault(c));JSONObject session=currentMonitorSession(api);
+   if(!session.optBoolean("broker_session_open")||!EvidenceGate.regularSession(now,session.optLong("start"),session.optLong("end")))return now>=p.getLong("deadline_ms")?"CRITICAL: exit due; session unverified":"Session unverified; waiting";
    JSONObject q=quote(api,key),buy=level(q,"buy");now=System.currentTimeMillis();
    if(buy.optLong("quantity")<p.getInt("lot"))return now>=p.getLong("deadline_ms")?"CRITICAL: exit due; insufficient bid depth":"Insufficient bid depth";
    return ledger.observe(p.getString("id"),key,buy.optDouble("price"),Research.quoteTime(q),now,PaperPolicy.RESERVE);
