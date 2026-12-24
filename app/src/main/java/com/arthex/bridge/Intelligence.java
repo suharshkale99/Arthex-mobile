@@ -83,33 +83,73 @@ final class Intelligence {
    }
    return null;
  }
+ // Session-scoped cache: immutable completed daily candles only, never live quotes.
+ static LocalDate cacheDay;static final Map<String,List<SignalMath.Bar>> dailyCache=new HashMap<>();
+ static List<SignalMath.Bar> daily(Upstox api,String key,LocalDate day,Instant cutoff)throws Exception{
+  if(!day.equals(cacheDay)){dailyCache.clear();cacheDay=day;}
+  List<SignalMath.Bar> b=dailyCache.get(key);if(b!=null)return b;
+  JSONObject d=(JSONObject)payload(api,"daily_history",Map.of("instrument_key",key,"to_date",day.minusDays(1).toString(),"from_date",day.minusDays(120).toString()));
+  b=bars(d.getJSONArray("candles"),true,cutoff);
+  if(b.size()<50)throw new IOException("Insufficient completed daily bars");
+  if(dailyCache.size()<500)dailyCache.put(key,Collections.unmodifiableList(b));return b;
+ }
+ static List<SignalMath.Bar> minutes(Upstox api,String key,Instant cutoff)throws Exception{
+  JSONObject m=(JSONObject)payload(api,"intraday_1m",Map.of("instrument_key",key));
+  return bars(m.getJSONArray("candles"),false,cutoff,1);
+ }
+ static boolean terminal(Exception e){String m=e.getMessage();return m!=null&&(m.contains("HTTP 429")||m.contains("HTTP 401")||m.contains("HTTP 403"));}
+ static void applyTechnical(JSONObject row,JSONObject mt)throws Exception{
+  JSONObject frame=mt.getJSONArray("timeframes").getJSONObject(1).getJSONObject(mt.getString("side"));
+  row.put("technical_score",mt.optInt("score")).put("side",mt.getString("side"))
+   .put("setup","MULTI_TIMEFRAME_CONFIRMATION".equals(mt.optString("verdict"))?mt.getString("setup"):"NO MULTI-TIMEFRAME CONFIRMATION")
+   .put("opening_gap_pct",mt.get("opening_gap_pct")).put("gap_direction",mt.isNull("opening_gap_pct")?"UNKNOWN":mt.optDouble("opening_gap_pct")>0?"UP":mt.optDouble("opening_gap_pct")<0?"DOWN":"FLAT")
+   .put("multi_timeframe",mt);
+  for(String k:new String[]{"trigger","invalidation","support","resistance","support_zone_low","support_zone_high","resistance_zone_low","resistance_zone_high","fib_382","fib_50","fib_618","fib_confluence","fib_confluence_distance","macd_histogram"})row.put(k,mt.get(k));
+  for(String k:new String[]{"ema20","ema50","rsi","atr","vwap","volume_ratio"})row.put(k,frame.get(k));
+ }
  static JSONObject enrich(Upstox api,List<JSONObject> rows,Research.Progress p,boolean full)throws Exception{
-   int attempted=0,technical=0,options=0,equities=0;boolean halted=false,providerHalted=false;
-   List<JSONObject> selected=new ArrayList<>();
-   for(JSONObject row:rows){String k=row.getString("key");if(full||k.startsWith("NSE_INDEX|")||equities<EQUITY_LIMIT){selected.add(row);if(k.startsWith("NSE_EQ|"))equities++;}}
-   long deadline=android.os.SystemClock.elapsedRealtime()+480000;
-   for(JSONObject row:selected){
-     if(Thread.currentThread().isInterrupted())throw new InterruptedException();
-     if(halted||android.os.SystemClock.elapsedRealtime()>=deadline){halted=true;break;}attempted++;row.put("considered_ms",System.currentTimeMillis());String key=row.getString("key");p.update("Intelligence "+attempted+" / "+selected.size()+" • "+row.optString("symbol"));
-     try{
-       Instant cutoff=Instant.now();LocalDate day=cutoff.atZone(Upstox.IST).toLocalDate();
-       JSONObject d=(JSONObject)payload(api,"daily_history",Map.of("instrument_key",key,"to_date",day.minusDays(1).toString(),"from_date",day.minusDays(120).toString()));
-       JSONObject m=(JSONObject)payload(api,"intraday_5m",Collections.singletonMap("instrument_key",key));
-       List<SignalMath.Bar> daily=bars(d.getJSONArray("candles"),true,cutoff),intra=bars(m.getJSONArray("candles"),false,cutoff,5);
-       if(intra.size()<6||cutoff.toEpochMilli()-intra.get(intra.size()-1).time>600000)throw new IOException("Recent closed 5m candles unavailable");
-       JSONObject refresh=(JSONObject)payload(api,"market_quotes",Collections.singletonMap("instrument_keys",key));JSONObject quote=null;Iterator<String> it=refresh.keys();while(it.hasNext()){JSONObject q=refresh.optJSONObject(it.next());if(q!=null&&key.equals(q.optString("instrument_token")))quote=q;}
-       if(quote==null||!SignalMath.fresh(Research.quoteTime(quote),System.currentTimeMillis(),60000))throw new IOException("Underlying quote stale or missing");
-       double spot=quote.optDouble("last_price");JSONObject mt=Phase23.analyze(api,key,daily,spot,day);SignalMath.Setup best=SignalMath.setup(daily,intra,spot,mt.getString("side"));if(best==null)throw new IOException("Insufficient 5m technical history");
-       technical++;row.put("last",spot).put("timestamp",quote.getString("timestamp")).put("technical_score",mt.optInt("score")).put("side",mt.optString("side"))
-        .put("setup",mt.optString("verdict").equals("MULTI_TIMEFRAME_CONFIRMATION")?"BREAKOUT OBSERVED":"NO MULTI-TIMEFRAME CONFIRMATION")
-        .put("trigger",mt.optDouble("trigger")).put("invalidation",mt.optDouble("invalidation")).put("support",mt.optDouble("support")).put("resistance",mt.optDouble("resistance")).put("support_zone_low",mt.optDouble("support_zone_low")).put("support_zone_high",mt.optDouble("support_zone_high")).put("resistance_zone_low",mt.optDouble("resistance_zone_low")).put("resistance_zone_high",mt.optDouble("resistance_zone_high"))
-        .put("fib_382",mt.optDouble("fib_382")).put("fib_50",mt.optDouble("fib_50")).put("fib_618",mt.optDouble("fib_618")).put("fib_confluence",mt.optBoolean("fib_confluence")).put("fib_confluence_distance",mt.optDouble("fib_confluence_distance")).put("macd_histogram",mt.optDouble("macd_histogram"))
-        .put("ema20",best.ema20).put("ema50",best.ema50).put("rsi",best.rsi).put("atr",best.atr).put("vwap",best.vwap).put("volume_ratio",best.volumeRatio).put("multi_timeframe",mt);
-       if(mt.optInt("score")>=70&&mt.optString("verdict").equals("MULTI_TIMEFRAME_CONFIRMATION")){JSONObject option=select(api,key,mt.getString("side"),spot,day);if(option!=null){row.put("option",option);options++;}else row.put("research_reason","No contract passed provisional liquidity and capital/risk screen");}
-       else row.put("research_reason","3m/5m/10m confirmation not aligned");
-     }catch(Exception ex){String msg=ex instanceof IOException?ex.getMessage():"Data unavailable or unexpected schema";row.put("research_reason",msg);if(ex instanceof InterruptedException)throw ex;if(msg.contains("HTTP 429")||msg.contains("HTTP 401")||msg.contains("HTTP 403")){halted=true;providerHalted=true;}}
-   }
-   rows.sort((a,b)->Integer.compare(b.optInt("technical_score",-1),a.optInt("technical_score",-1)));
-   return new JSONObject().put("selected",selected.size()).put("attempted",attempted).put("technical_completed",technical).put("contracts_screened_in",options).put("halted",halted).put("provider_halted",providerHalted).put("scope",full?"Full-scan mode: all fresh quoted underlyings targeted; coverage may be partial":"Quick scan: all quoted indices + up to 20 equity movers").put("scan_mode",full?"FULL":"QUICK").put("policy","Provisional technical score, 3% spread, Rs200 reserve, 35% stop/20% target scenario; not calibrated or approved for trading").put("verdict","WATCH ONLY — no calibrated probability, external catalyst corroboration or execution approval");
+  int attempted=0,technical=0,equities=0;boolean halted=false,providerHalted=false;
+  List<JSONObject> selected=new ArrayList<>();
+  for(JSONObject row:rows){String k=row.getString("key");if(full||k.startsWith("NSE_INDEX|")||equities<EQUITY_LIMIT){selected.add(row);if(k.startsWith("NSE_EQ|"))equities++;}}
+  long deadline=android.os.SystemClock.elapsedRealtime()+480000;
+  for(JSONObject row:selected){
+   if(Thread.currentThread().isInterrupted())throw new InterruptedException();
+   if(halted||android.os.SystemClock.elapsedRealtime()>=deadline){halted=true;break;}
+   attempted++;row.put("considered_ms",System.currentTimeMillis());String key=row.getString("key");p.update("Technical coverage "+attempted+" / "+selected.size()+" • "+row.optString("symbol"));
+   try{
+    Instant cutoff=Instant.now();LocalDate day=cutoff.atZone(Upstox.IST).toLocalDate();
+    List<SignalMath.Bar> d=daily(api,key,day,cutoff),m=minutes(api,key,cutoff);
+    if(m.isEmpty()||cutoff.toEpochMilli()-m.get(m.size()-1).time>120000)throw new IOException("Recent closed minute candles unavailable");
+    // Screening reference only: never an executable quote.
+    JSONObject mt=Phase23.analyze(d,m,m.get(m.size()-1).c,day,cutoff);
+    applyTechnical(row,mt);technical++;
+    row.put("gap_confirmed",("UP".equals(row.optString("gap_direction"))&&"CE".equals(row.optString("side"))||"DOWN".equals(row.optString("gap_direction"))&&"PE".equals(row.optString("side")))&&"MULTI_TIMEFRAME_CONFIRMATION".equals(mt.optString("verdict"))).put("screened_at",cutoff.toEpochMilli()).put("screening_reference",m.get(m.size()-1).c);
+    row.put("research_reason","MULTI_TIMEFRAME_CONFIRMATION".equals(mt.optString("verdict"))?"Awaiting fresh finalist review":"3m/5m/10m confirmation not aligned");
+   }catch(Exception e){if(e instanceof InterruptedException)throw e;row.put("research_reason",e instanceof IOException?e.getMessage():"Data unavailable or unexpected schema");if(terminal(e)){halted=true;providerHalted=true;}}
+  }
+  rows.sort((a,b)->Integer.compare(b.optInt("technical_score",-1),a.optInt("technical_score",-1)));
+  return new JSONObject().put("selected",selected.size()).put("attempted",attempted).put("technical_completed",technical).put("contracts_screened_in",0).put("halted",halted).put("provider_halted",providerHalted).put("scope",full?"Full-universe screening; options evaluated only after coverage":"Quick scan").put("scan_mode",full?"FULL":"QUICK").put("verdict","Screening only — fresh finalist review required");
+ }
+ // Deliberately bounded expensive derivative stage, after context calls.
+ static void finalists(Upstox api,List<JSONObject> rows,JSONObject status,Research.Progress p)throws Exception{
+  if(status.optBoolean("halted")||status.optBoolean("provider_halted"))return;
+  int attempts=0,options=0;long start=android.os.SystemClock.elapsedRealtime();
+  for(JSONObject row:rows){
+   if(!"MULTI_TIMEFRAME_CONFIRMATION".equals(row.optJSONObject("multi_timeframe")==null?"":row.getJSONObject("multi_timeframe").optString("verdict")))continue;
+   if(attempts>=3||android.os.SystemClock.elapsedRealtime()-start>90000){row.put("research_reason","Candidate deferred by bounded finalist review");continue;}
+   attempts++;String key=row.getString("key");p.update("Fresh finalist "+attempts+" • "+row.optString("symbol"));
+   try{
+    Instant cutoff=Instant.now();LocalDate day=cutoff.atZone(Upstox.IST).toLocalDate();List<SignalMath.Bar>d=daily(api,key,day,cutoff),m=minutes(api,key,cutoff);
+    JSONObject quote=PaperRunner.quote(api,key);double spot=quote.optDouble("last_price");
+    if(!Double.isFinite(spot)||spot<=0)throw new IOException("Underlying price unavailable");
+    if(!SignalMath.fresh(Research.quoteTime(quote),System.currentTimeMillis(),60000))throw new IOException("Underlying quote stale or missing");
+    JSONObject mt=Phase23.analyze(d,m,spot,day,cutoff);applyTechnical(row,mt);row.put("gap_confirmed",("UP".equals(row.optString("gap_direction"))&&"CE".equals(row.optString("side"))||"DOWN".equals(row.optString("gap_direction"))&&"PE".equals(row.optString("side")))&&"MULTI_TIMEFRAME_CONFIRMATION".equals(mt.optString("verdict"))).put("finalist_checked_ms",cutoff.toEpochMilli()).put("last",spot).put("timestamp",quote.getString("timestamp"));
+    if(!"MULTI_TIMEFRAME_CONFIRMATION".equals(mt.optString("verdict"))){row.put("research_reason","Trigger no longer confirmed");continue;}
+    JSONObject option=select(api,key,mt.getString("side"),spot,day);
+    if(option!=null){row.put("option",option);options++;row.put("research_reason","Fresh contract screened; independent evidence still required");}
+    else row.put("research_reason","No contract passed liquidity and capital/risk screen");
+   }catch(Exception e){if(e instanceof InterruptedException)throw e;row.put("research_reason",e instanceof IOException?e.getMessage():"Finalist data unavailable");if(terminal(e)){status.put("provider_halted",true).put("halted",true);break;}}
+  }
+  status.put("finalists_reviewed",attempts).put("contracts_screened_in",options);
  }
 }
