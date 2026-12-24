@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
  void render(){body.removeAllViews();nav.removeAllViews();String[] names={"Overview","Scanner","Paper","Rejected","News","Settings"};for(int i=0;i<names.length;i++){String n=names[i];NavIcon b=new NavIcon(this,i,n.equals(page));b.setContentDescription(n+(n.equals(page)?", selected":""));b.setTooltipText(n);b.setFocusable(true);b.setClickable(true);nav.addView(b,new LinearLayout.LayoutParams(0,dp(54),1));b.setOnClickListener(v->{page=n;render();});}
    if(page.equals("Paper")){renderPaper();return;}
    if(page.equals("Rejected")){renderRejected();return;}
-   if(page.equals("Settings")){label(body,"Settings",24,INK,true);LinearLayout c=card(body);label(c,"Upstox • encrypted local token",17,INK,true);label(c,"Local token • no real orders",13,MUTED,false);action(c,"Open provider diagnostics",()->startActivity(new Intent(this,DiagnosticsActivity.class)),true);LinearLayout u=card(body);label(u,"Software updates",18,INK,true);label(u,"Private GitHub Releases • signed APKs",13,MUTED,false);action(u,"Check for app updates",()->startActivity(new Intent(this,UpdateActivity.class)),true);return;}
+   if(page.equals("Settings")){label(body,"Settings",24,INK,true);LinearLayout c=card(body);label(c,"Upstox • encrypted local token",17,INK,true);label(c,"Local token • no real orders",13,MUTED,false);action(c,"Open provider diagnostics",()->startActivity(new Intent(this,DiagnosticsActivity.class)),true);action(c,"Historical replay",()->startActivity(new Intent(this,ReplayActivity.class)),false);action(c,"Corporate events",this::showEvents,false);LinearLayout u=card(body);label(u,"Software updates",18,INK,true);label(u,"Private GitHub Releases • signed APKs",13,MUTED,false);action(u,"Check for app updates",()->startActivity(new Intent(this,UpdateActivity.class)),true);return;}
    if((page.equals("Overview")||page.equals("Scanner")||page.equals("News"))&&report!=null){
      long stamp=report.optLong("saved_ms",report.optLong("completed_ms",0));String when=stamp>0?Instant.ofEpochMilli(stamp).atZone(Upstox.IST).format(java.time.format.DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm:ss"))+" IST":report.optString("as_of");
      label(body,(restored?"SAVED SNAPSHOT • HISTORICAL":"LAST SCAN SNAPSHOT")+" • "+when+" — not live; fresh validation required for entries",12,BLUE,true);
@@ -154,6 +154,16 @@ public class MainActivity extends Activity {
   if(request==51){if(results.length==0||results[0]!=android.content.pm.PackageManager.PERMISSION_GRANTED)Toast.makeText(this,"Notifications denied — status remains visible in the Paper tab",Toast.LENGTH_LONG).show();startPaper();}
   else if(request==52)sendPaperTest();
  }
+ void showEvents(){
+  detailDialog("Corporate events",panel->{
+   label(panel,"Provider-reported corporate actions only; earnings dates are not verified.",13,MUTED,false);
+   JSONArray rows=report==null?null:report.optJSONArray("rows");int count=0;
+   if(rows!=null)for(int i=0;i<rows.length();i++){JSONObject r=rows.optJSONObject(i);if(r==null)continue;JSONArray events=r.optJSONArray("corporate_events");if(events==null)continue;
+    for(int j=0;j<events.length();j++){JSONObject e=events.optJSONObject(j);if(e==null)continue;count++;label(panel,r.optString("symbol")+" • "+e.optString("date"),15,INK,true);label(panel,e.optString("type")+" • announced "+e.optString("announcement_date"),12,MUTED,false);}
+   }
+   if(count==0)label(panel,"No verified dates in the available snapshot. Run a fresh research scan.",13,BLUE,false);
+  });
+ }
  void renderPaper(){
    label(body,"Paper trading",26,INK,true);label(body,"Paper only • ₹20,000 starting daily allocation • ₹6,000 planned risk",13,MUTED,false);
    paperStatus=label(body,PaperService.state,14,TEAL,true);paperNotifications=label(body,"Checking notification permissions",12,MUTED,false);refreshPaperStatus();
@@ -162,13 +172,15 @@ public class MainActivity extends Activity {
    action(body,"Test notification",this::testPaperNotification,false);
    stopButton=action(body,"Stop session",()->{new PaperSessionStore(this).disarm();if(PaperService.running){startService(new Intent(this,PaperService.class).setAction("STOP"));Toast.makeText(this,"Stop requested",Toast.LENGTH_SHORT).show();}else{Toast.makeText(this,"No active paper session",Toast.LENGTH_SHORT).show();}refreshPaperStatus();},false);
    refreshPaperStatus();action(body,"Refresh positions",()->render(),false);
+   action(body,"Share paper report",()->worker.submit(()->{try{String reportText=ResearchExports.paper(this).toString(2);runOnUiThread(()->{Intent intent=new Intent(Intent.ACTION_SEND);intent.setType("text/plain");intent.putExtra(Intent.EXTRA_TEXT,reportText);startActivity(Intent.createChooser(intent,"Share private paper report"));});}catch(Exception e){runOnUiThread(()->Toast.makeText(this,"Report unavailable",Toast.LENGTH_SHORT).show());}}),false);
    try(PaperLedger ledger=new PaperLedger(this)){JSONObject summary=ledger.summary();LinearLayout stats=card(body);
     label(stats,"Available paper cash ₹"+number(summary.getDouble("cash")),20,INK,true);
+    double cumulative=summary.getDouble("cumulative_realized_pnl");label(stats,"Cumulative P&L ₹"+number(cumulative),16,cumulative>=0?TEAL:RED,true);
     double pnl=summary.getDouble("realized_pnl");label(stats,"Realized P&L ₹"+number(pnl),20,pnl>=0?TEAL:RED,true);
     label(stats,"Closed trades "+summary.getInt("closed")+" • wins "+summary.getInt("wins")+" • estimated ₹200 round-trip costs",12,MUTED,false);
     JSONObject p=ledger.active();LinearLayout c=card(body);
     label(c,p==null?"No open paper position":p.getString("name"),18,INK,true);
-    if(p!=null){label(c,"Entry ₹"+number(p.getDouble("entry_ask"))+" • lot "+p.getInt("lot"),14,INK,false);label(c,"Stop ₹"+number(p.getDouble("stop"))+" • target ₹"+number(p.getDouble("target")),14,MUTED,false);label(c,"Exit deadline "+Instant.ofEpochMilli(p.getLong("deadline_ms")).atZone(Upstox.IST),12,BLUE,false);if(System.currentTimeMillis()>=p.getLong("deadline_ms"))label(c,"CRITICAL • unresolved exit",14,RED,true);}
+    if(p!=null){label(c,p.optString("status","OPEN"),13,BLUE,true);if(!p.isNull("last_bid")){label(c,"Last bid ₹"+number(p.getDouble("last_bid"))+" • "+Instant.ofEpochMilli(p.getLong("last_quote_ms")).atZone(Upstox.IST),12,MUTED,false);}label(c,"Entry ₹"+number(p.getDouble("entry_ask"))+" • lot "+p.getInt("lot"),14,INK,false);label(c,"Stop ₹"+number(p.getDouble("stop"))+" • target ₹"+number(p.getDouble("target")),14,MUTED,false);label(c,"Exit deadline "+Instant.ofEpochMilli(p.getLong("deadline_ms")).atZone(Upstox.IST),12,BLUE,false);if(System.currentTimeMillis()>=p.getLong("deadline_ms"))label(c,"CRITICAL • unresolved exit",14,RED,true);}
    JSONArray h=summary.getJSONArray("history");label(body,"Today's closed positions",19,INK,true);
     for(int i=0;i<h.length();i++){JSONObject x=h.getJSONObject(i);LinearLayout item=card(body);double gain=x.getDouble("pnl");label(item,x.getString("name")+" • "+x.getString("reason"),16,INK,true);label(item,"₹"+number(x.getDouble("entry"))+" → ₹"+number(x.getDouble("exit"))+" • lot "+x.getInt("lot"),13,MUTED,false);label(item,"Net estimated P&L ₹"+number(gain),15,gain>=0?TEAL:RED,true);label(item,Instant.ofEpochMilli(x.getLong("exit_ms")).atZone(Upstox.IST).toString(),11,MUTED,false);}
    }catch(Exception e){label(body,"Position database unavailable",14,RED,true);}
@@ -193,3 +205,4 @@ public class MainActivity extends Activity {
  void scan(boolean full){if(busy)return;busy=true;scanError="";live.setText("SCANNING • starting");render();worker.submit(()->{try{JSONObject r=PaperRunner.scan(this,m->runOnUiThread(()->live.setText(m)),full,false);runOnUiThread(()->{busy=false;if(r.optBoolean("snapshot_saved")){report=r;restored=false;seenRevision=new ScanStore(this).revision();scanError="";}else{scanError="Latest scan not saved — "+r.optString("snapshot_error","empty or failed scan")+". Previous snapshot retained.";if(report==null)report=r;}live.setText("SCAN FINISHED • RESEARCH SNAPSHOT");render();});}catch(Exception e){runOnUiThread(()->{busy=false;scanError="Scan failed — previous snapshot retained";live.setText("SCAN BLOCKED • "+(e instanceof java.io.IOException?e.getMessage():"check provider token or data"));render();});}});}
  @Override protected void onDestroy(){paperUi.removeCallbacksAndMessages(null);worker.shutdownNow();super.onDestroy();}
 }
+
