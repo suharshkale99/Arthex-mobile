@@ -38,10 +38,13 @@ final class HistoricalReplay {
  }
  static final class Position {
   final Quote entry;final PaperPolicy.Plan plan;final long deadline;
-  Position(Quote q){entry=q;plan=new PaperPolicy.Plan(q.ask,q.lot);deadline=PaperPolicy.deadline(q.now,q.end);}
+  Position(Quote q,double stop,double target){entry=q;plan=new PaperPolicy.Plan(q.ask,q.lot,stop,target);deadline=PaperPolicy.deadline(q.now,q.end);}
  }
  static final class State {
   final Result result=new Result();Position open;LocalDate date;double cash=PaperPolicy.CAPITAL;
+  final double stop,target;
+  State(){this(PaperPolicy.STOP,PaperPolicy.TARGET);}
+  State(double stop,double target){this.stop=stop;this.target=target;}
   void batch(List<Quote> group){
    Quote first=group.get(0);LocalDate d=day(first.now);
    if(!d.equals(date)){date=d;cash=PaperPolicy.CAPITAL;result.daily.putIfAbsent(d,0.0);}
@@ -61,10 +64,10 @@ final class HistoricalReplay {
    if(hadOpen||open!=null)return; // no re-entry on the same instant
    group.sort(Comparator.comparingInt((Quote q)->q.score).reversed().thenComparing(q->q.contract));
    for(Quote q:group){
-    if(!q.validated||!q.triggered||!q.expiry.isAfter(d)||!q.entryExecutable()||!PaperPolicy.entryWindow(q.now,q.start,q.end,true)||!PaperPolicy.reject(q.ask,q.bid,q.lot,cash,q.timestamp,q.now,true).isEmpty()){
+    if(!q.validated||!q.triggered||!q.expiry.isAfter(d)||!q.entryExecutable()||!PaperPolicy.entryWindow(q.now,q.start,q.end,true)||!PaperPolicy.reject(q.ask,q.bid,q.lot,cash,q.timestamp,q.now,true,stop,target).isEmpty()){
      result.rejections++;continue;
     }
-    open=new Position(q);cash-=open.plan.debit;result.entries++;break;
+    open=new Position(q,stop,target);cash-=open.plan.debit;result.entries++;break;
    }
   }
  }
@@ -74,16 +77,40 @@ final class HistoricalReplay {
   return c==-1&&s.length()==0?null:s.toString();
  }
  static Result run(Reader source)throws IOException{
-  State state=new State();BufferedReader r=new BufferedReader(source);String header=boundedLine(r);if(!HEADER.equals(header))throw new IOException("CSV header mismatch");
-  List<Quote> group=new ArrayList<>();long prior=0;Set<String> batchIds=new HashSet<>();String line;
-  while((line=boundedLine(r))!=null){
-   if(line.trim().isEmpty())continue;if(++state.result.rows>MAX_ROWS||line.length()>4096||Thread.currentThread().isInterrupted())throw new IOException("Input limit exceeded");
-   Quote q;try{q=Quote.parse(line);}catch(RuntimeException e){throw new IOException("Invalid row "+state.result.rows+": "+e.getMessage());}
-   if(q.now<prior)throw new IOException("Rows must be ordered by observed_at");
-   if(q.now!=prior&&!group.isEmpty()){state.batch(group);group.clear();batchIds.clear();}
-   if(!batchIds.add(q.contract))throw new IOException("Duplicate contract at same observation time");
-   group.add(q);prior=q.now;state.result.symbols.add(q.symbol);
+  State state=new State();read(source,(group)->process(state,group));return finish(state);
+ }
+ interface Batch {void accept(List<Quote> group);}
+ static void process(State state,List<Quote> group){
+  for(Quote q:group){state.result.rows++;state.result.symbols.add(q.symbol);}
+  state.batch(new ArrayList<>(group));
+ }
+ static Result finish(State state){if(state.open!=null)state.result.unresolved=1;return state.result;}
+ // Fixed research hypotheses only. No automated selection or live policy change.
+ static String compare(Reader source,LocalDate holdout)throws IOException{
+  if(holdout==null)throw new IllegalArgumentException("Holdout date required");
+  double[][] policies={{PaperPolicy.STOP,PaperPolicy.TARGET},{.25,.25},{.20,.30}};
+  State[][] states=new State[3][2];
+  for(int i=0;i<3;i++)for(int j=0;j<2;j++)states[i][j]=new State(policies[i][0],policies[i][1]);
+  read(source,group->{int part=day(group.get(0).now).isBefore(holdout)?0:1;for(State[] pair:states)process(pair[part],group);});
+  StringBuilder report=new StringBuilder("OFFLINE POLICY COMPARISON — not a strategy recommendation\nHoldout start: "+holdout+"\nEach period starts independently; unresolved entries are reported, not priced synthetically.\n");
+  if(states[0][0].result.rows==0||states[0][1].result.rows==0)report.append("WARNING: development or holdout records missing; comparison is inconclusive.\n");
+  for(int i=0;i<3;i++){
+   report.append(String.format(Locale.ROOT,"\n%s stop %.0f%% / target %.0f%%\n",i==0?"Current policy":"Research hypothesis",policies[i][0]*100,policies[i][1]*100));
+   for(int j=0;j<2;j++){Result r=finish(states[i][j]);report.append(String.format(Locale.ROOT,"%s: %d rows, %d closed, %d unresolved, net INR %.2f, drawdown INR %.2f, expectancy %s\n",j==0?"Development":"Holdout",r.rows,r.exits,r.unresolved,r.net,r.drawdown,r.exits==0?"N/A":String.format(Locale.ROOT,"%.2f",r.net/r.exits)));}
   }
-  if(!group.isEmpty())state.batch(group);if(state.open!=null)state.result.unresolved=1;return state.result;
+  return report.append("\nAll results use the imported candidate stream, observed bid/ask, modeled INR 200 costs and the same capital/risk gates. A holdout is not proof if its results influenced hypothesis selection. No policy is promoted.").toString();
+ }
+ static void read(Reader source,Batch handle)throws IOException{
+  BufferedReader r=new BufferedReader(source);String header=boundedLine(r);if(!HEADER.equals(header))throw new IOException("CSV header mismatch");
+  List<Quote> group=new ArrayList<>();long prior=0;Set<String> batchIds=new HashSet<>();String line;int rows=0;
+  while((line=boundedLine(r))!=null){
+   if(line.trim().isEmpty())continue;if(++rows>MAX_ROWS||line.length()>4096||Thread.currentThread().isInterrupted())throw new IOException("Input limit exceeded");
+   Quote q;try{q=Quote.parse(line);}catch(RuntimeException e){throw new IOException("Invalid row "+rows+": "+e.getMessage());}
+   if(q.now<prior)throw new IOException("Rows must be ordered by observed_at");
+   if(q.now!=prior&&!group.isEmpty()){handle.accept(group);group.clear();batchIds.clear();}
+   if(!batchIds.add(q.contract))throw new IOException("Duplicate contract at same observation time");
+   group.add(q);prior=q.now;
+  }
+  if(!group.isEmpty())handle.accept(group);
  }
 }
