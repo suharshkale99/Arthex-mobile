@@ -17,6 +17,7 @@ final class PaperRunner {
  static JSONObject level(JSONObject q,String side)throws JSONException{return q.getJSONObject("depth").getJSONArray(side).getJSONObject(0);}
  static JSONObject scan(Context context,Research.Progress progress,boolean full,boolean auto)throws Exception{
   if(!SCAN.tryLock())throw new java.io.IOException("Another market scan is active");
+  long scanStart=android.os.SystemClock.elapsedRealtime();
   try{
    if(auto){
     JSONArray holidays=(JSONArray)Intelligence.payload(new Upstox(new Vault(context)),"market_holidays",Collections.emptyMap());
@@ -47,14 +48,17 @@ final class PaperRunner {
       JSONObject buy=level(q,"buy"),sell=level(q,"sell");
       if(buy.optLong("quantity")<lot||sell.optLong("quantity")<lot)throw new java.io.IOException("Insufficient current market depth");
       if(!LocalDate.parse(option.getString("expiry")).isAfter(LocalDate.now(Upstox.IST)))throw new java.io.IOException("Expiry unsuitable");
-      verdict=ledger.enter(report.getLong("started_ms")+":"+option.getString("instrument_key"),option.getString("instrument_key"),option.getString("symbol"),sell.getDouble("price"),buy.getDouble("price"),lot,Research.quoteTime(q),now,session.optLong("start"),session.optLong("end"),session.optBoolean("broker_session_open"),true);
+      String id=report.getLong("started_ms")+":"+option.getString("instrument_key");
+      verdict=ledger.enter(id,option.getString("instrument_key"),option.getString("symbol"),sell.getDouble("price"),buy.getDouble("price"),lot,Research.quoteTime(q),now,session.optLong("start"),session.optLong("end"),session.optBoolean("broker_session_open"),true);
+      if("PAPER_ENTRY".equals(verdict)){try(QuoteJournal journal=new QuoteJournal(context)){row.put("journal_recorded",journal.entry(id,row,option,q,session,now));}catch(Exception ignored){row.put("journal_recorded",false);}}
      }catch(java.io.IOException e){verdict=e.getMessage()==null?"Entry refresh failed":e.getMessage();}catch(Exception e){verdict="Entry refresh failed or unverified";}
      if("PAPER_ENTRY".equals(verdict)){row.put("paper_entered",true);progress.update("PAPER ENTRY • "+option.optString("symbol"));}
      else reasons.put(verdict);
     }
     audit.record(report);
    }
-   report.put("completed_ms",System.currentTimeMillis());
+   report.put("completed_ms",System.currentTimeMillis()).put("elapsed_ms",android.os.SystemClock.elapsedRealtime()-scanStart);
+   try{new RunDiagnostics(context).scan(report,report.getLong("elapsed_ms"));}catch(Exception ignored){report.put("benchmark_saved",false);}
    try{boolean saved=new ScanStore(context).save(report,report.getLong("completed_ms"));report.put("snapshot_saved",saved);}
    catch(Exception e){report.put("snapshot_saved",false).put("snapshot_error","Local snapshot could not be saved");}
    return report;
@@ -70,6 +74,7 @@ final class PaperRunner {
    if(!session.optBoolean("broker_session_open")||!EvidenceGate.regularSession(now,session.optLong("start"),session.optLong("end")))return now>=p.getLong("deadline_ms")?"CRITICAL: exit due; session unverified":"Session unverified; waiting";
    JSONObject q=quote(api,key),buy=level(q,"buy");now=System.currentTimeMillis();
    if(buy.optLong("quantity")<p.getInt("lot"))return now>=p.getLong("deadline_ms")?"CRITICAL: exit due; insufficient bid depth":"Insufficient bid depth";
+   try(QuoteJournal journal=new QuoteJournal(c)){journal.sample(p.getString("id"),q,session,now);}catch(Exception ignored){/* evidence collection must never prevent a required exit */}
    return ledger.observe(p.getString("id"),key,buy.optDouble("price"),Research.quoteTime(q),now,PaperPolicy.RESERVE);
   }
  }

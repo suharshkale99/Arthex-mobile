@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.arthex.bridge'
  compileSdk 35
- defaultConfig { applicationId 'com.arthex.bridge'; minSdk 26; targetSdk 34; versionCode 11; versionName '0.4.0-dev.2' }
+ defaultConfig { applicationId 'com.arthex.bridge'; minSdk 26; targetSdk 34; versionCode 12; versionName '0.4.0-dev.3' }
  testOptions { unitTests.includeAndroidResources = true }
  compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
@@ -13,3 +13,18 @@ dependencies {
  testImplementation 'org.robolectric:robolectric:4.14.1'
 }
 
+
+// Resolve exact Maven coordinates for an advisory audit; no credentials or source data.
+tasks.register('arthexDependencyInventory') {
+ doLast {
+  def result = [:]
+  ['releaseRuntimeClasspath','debugUnitTestRuntimeClasspath'].each { cfg ->
+   result[cfg] = configurations.getByName(cfg).resolvedConfiguration.resolvedArtifacts.collect {
+    def id = it.moduleVersion.id
+    [group: id.group, name: id.name, version: id.version]
+   }.unique().sort { a,b -> (a.group+':'+a.name+':'+a.version) <=> (b.group+':'+b.name+':'+b.version) }
+  }
+  def out = rootProject.file('audit/dependencies.json');out.parentFile.mkdirs()
+  out.text = groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(result))
+ }
+}

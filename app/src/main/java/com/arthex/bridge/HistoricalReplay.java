@@ -91,7 +91,9 @@ final class HistoricalReplay {
   double[][] policies={{PaperPolicy.STOP,PaperPolicy.TARGET},{.25,.25},{.20,.30}};
   State[][] states=new State[3][2];
   for(int i=0;i<3;i++)for(int j=0;j<2;j++)states[i][j]=new State(policies[i][0],policies[i][1]);
-  read(source,group->{int part=day(group.get(0).now).isBefore(holdout)?0:1;for(State[] pair:states)process(pair[part],group);});
+  final boolean[] selectedOnly={false};
+  read(source,group->{for(Quote q:group)if(q.source.equals("Upstox-v2-private-forward-selected-position"))selectedOnly[0]=true;int part=day(group.get(0).now).isBefore(holdout)?0:1;for(State[] pair:states)process(pair[part],group);});
+  if(selectedOnly[0])return "Comparison blocked: selected-position forward audit stops sampling when the original position exits. Alternative-policy outcomes would be censored. Use an independent full candidate quote dataset instead.";
   StringBuilder report=new StringBuilder("OFFLINE POLICY COMPARISON — not a strategy recommendation\nHoldout start: "+holdout+"\nEach period starts independently; unresolved entries are reported, not priced synthetically.\n");
   if(states[0][0].result.rows==0||states[0][1].result.rows==0)report.append("WARNING: development or holdout records missing; comparison is inconclusive.\n");
   for(int i=0;i<3;i++){

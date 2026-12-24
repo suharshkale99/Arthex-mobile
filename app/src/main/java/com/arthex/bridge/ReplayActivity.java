@@ -12,7 +12,7 @@ import java.util.concurrent.*;
 /** Imports an explicitly selected private dataset; never submits orders or exports broker data. */
 public final class ReplayActivity extends Activity {
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
- private TextView output;private Button pick;private EditText holdout;
+ private TextView output;private Button pick,export;private EditText holdout;
  @Override public void onCreate(Bundle b){
   super.onCreate(b);getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);
   ScrollView scroll=new ScrollView(this);LinearLayout panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,24,24,24);panel.setBackgroundColor(MainActivity.BG);scroll.addView(panel);setContentView(scroll);
@@ -20,10 +20,23 @@ public final class ReplayActivity extends Activity {
   TextView note=new TextView(this);note.setText("Import timestamped option quote CSV. Imported validation flags are not independently verified. No historical data is bundled.");note.setTextColor(MainActivity.MUTED);panel.addView(note);
   holdout=new EditText(this);holdout.setHint("Optional holdout start YYYY-MM-DD (compare policies)");holdout.setTextColor(MainActivity.INK);holdout.setHintTextColor(MainActivity.MUTED);panel.addView(holdout);
   pick=new Button(this);pick.setText("Choose CSV");panel.addView(pick);pick.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("text/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,40);});
+  export=new Button(this);export.setText("Export private forward quote audit");panel.addView(export);
+  export.setOnClickListener(v->new android.app.AlertDialog.Builder(this).setTitle("Selected-position evidence only").setMessage("Exports locally captured Upstox bid/ask samples for your own private analysis. Not full-universe historical coverage. Do not upload or publicly redistribute. Alternative exits beyond the original position are not captured.").setNegativeButton("Cancel",null).setPositiveButton("Choose private file",(d,w)->{Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("text/csv");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"ARTHEX_private_forward_audit.csv");startActivityForResult(i,41);}).show());
+  worker.submit(()->{try(QuoteJournal j=new QuoteJournal(this)){int n=j.count();runOnUiThread(()->{if(!isFinishing())export.setText("Export private quote audit ("+n+" rows)");});}catch(Exception ignored){}});
+  Button bench=new Button(this);bench.setText("Scanner & background diagnostics");panel.addView(bench);bench.setOnClickListener(v->output.setText(new RunDiagnostics(this).summary()));
   output=new TextView(this);output.setTextColor(MainActivity.INK);output.setTextIsSelectable(true);output.setText("Option quote CSV header:\n"+HistoricalReplay.HEADER+"\n\nUnderlying candle CSV header:\n"+SignalReplay.HEADER);panel.addView(output);
  }
  @Override protected void onActivityResult(int req,int result,Intent data){
-  super.onActivityResult(req,result,data);if(req!=40||result!=RESULT_OK||data==null||data.getData()==null)return;
+  super.onActivityResult(req,result,data);
+  if(req==41&&result==RESULT_OK&&data!=null&&data.getData()!=null){
+   android.net.Uri target=data.getData();export.setEnabled(false);worker.submit(()->{
+    String msg;try(QuoteJournal j=new QuoteJournal(this);OutputStream stream=getContentResolver().openOutputStream(target,"wt")){
+     if(stream==null)throw new IOException("Destination unavailable");try(Writer writer=new OutputStreamWriter(stream,StandardCharsets.UTF_8)){j.export(writer);}msg="Private selected-position audit exported; not an all-market backtest.";
+    }catch(Exception e){msg="Export failed; check destination. Partial file may exist.";}
+    String text=msg;runOnUiThread(()->{if(!isFinishing()){output.setText(text);export.setEnabled(true);}});
+   });return;
+  }
+  if(req!=40||result!=RESULT_OK||data==null||data.getData()==null)return;
   pick.setEnabled(false);output.setText("Replaying imported evidence…");
   android.net.Uri uri=data.getData();String split=holdout.getText().toString().trim();worker.submit(()->{
    String message;

@@ -21,6 +21,7 @@ public class PaperService extends Service {
  private PowerManager.WakeLock lock;
  private final Handler ui=new Handler(Looper.getMainLooper());
  private volatile String lastAlert="";
+ private RunDiagnostics.Heartbeat heartbeat;
  private Notification notification(String text,boolean ongoing,String channel){
   PendingIntent open=PendingIntent.getActivity(this,20,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE);
   PendingIntent stop=PendingIntent.getService(this,21,new Intent(this,PaperService.class).setAction("STOP"),PendingIntent.FLAG_IMMUTABLE);
@@ -42,6 +43,7 @@ public class PaperService extends Service {
   new PaperSessionStore(this).arm(LocalDate.now(Upstox.IST));
   status("Paper session started — checking market hours and evidence",true);
   lock=getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"ARTHEX:paper");lock.acquire(8L*60*60*1000);
+  heartbeat=new RunDiagnostics.Heartbeat();
   scans=Executors.newSingleThreadScheduledExecutor();monitor=Executors.newSingleThreadScheduledExecutor();
   scans.scheduleAtFixedRate(()->{
    try{
@@ -54,6 +56,7 @@ public class PaperService extends Service {
    }catch(Exception e){status("Scan blocked — provider, evidence or database unavailable",true);}
   },0,10,TimeUnit.MINUTES);
   monitor.scheduleWithFixedDelay(()->{
+   try{heartbeat.tick(this);}catch(Exception ignored){}
    try{String result=PaperRunner.monitor(this);
     if(!"No open paper position".equals(result)&&!"HOLD".equals(result))status(result,!"WAITING_FOR_VALID_QUOTE".equals(result));
    }catch(Exception e){status("Monitor unavailable — no synthetic fill; check connection",true);}

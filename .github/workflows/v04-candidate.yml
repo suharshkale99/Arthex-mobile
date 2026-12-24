@@ -1,0 +1,67 @@
+name: Signed ARTHEX v0.4 testing candidate
+on:
+  push:
+    branches: ['feature/v0.4-roadmap']
+    paths: ['.github/workflows/v04-candidate.yml']
+permissions:
+  contents: read
+concurrency:
+  group: arthex-v04-testing
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+      - run: bash tests/test.sh && bash tests/replay.sh
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:assembleRelease :app:arthexDependencyInventory
+      - name: Audit resolved runtime and test dependencies
+        run: python3 scripts/audit_dependencies.py
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ARTHEX-dependency-audit
+          path: audit/
+          if-no-files-found: warn
+      - name: Sign and verify testing APK
+        env:
+          KEYSTORE: ${{ secrets.ARTHEX_KEYSTORE_B64 }}
+          PASSWORD: ${{ secrets.ARTHEX_KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$KEYSTORE" && test -n "$PASSWORD"
+          umask 077
+          K="$RUNNER_TEMP/arthex-v04.p12"
+          trap 'rm -f "$K"' EXIT
+          printf '%s' "$KEYSTORE" | base64 --decode > "$K"
+          B="$ANDROID_HOME/build-tools/35.0.0"
+          "$B/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          mkdir -p release
+          "$B/apksigner" sign --ks "$K" --ks-key-alias arthex --ks-pass env:PASSWORD --key-pass env:PASSWORD --out release/arthex-12.apk "$RUNNER_TEMP/aligned.apk"
+          "$B/apksigner" verify --verbose release/arthex-12.apk
+          gh release download v0.3.2 --repo suharshkale99/Arthex-mobile --pattern arthex-9.apk --dir "$RUNNER_TEMP"
+          "$B/apksigner" verify --print-certs "$RUNNER_TEMP/arthex-9.apk" > "$RUNNER_TEMP/baseline.txt"
+          "$B/apksigner" verify --print-certs release/arthex-12.apk > "$RUNNER_TEMP/candidate.txt"
+          OLD_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/baseline.txt" | head -n1)
+          NEW_CERT=$(sed -n 's/.*certificate SHA-256 digest: //p' "$RUNNER_TEMP/candidate.txt" | head -n1)
+          test -n "$OLD_CERT" && test "$OLD_CERT" = "$NEW_CERT"
+          "$B/aapt" dump badging release/arthex-12.apk > release/package.txt
+          grep -F "package: name='com.arthex.bridge' versionCode='12' versionName='0.4.0-dev.3'" release/package.txt
+          sha256sum release/arthex-12.apk > release/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ARTHEX-v0.4-dev.3-signed-testing-only
+          path: release/
+          if-no-files-found: error
