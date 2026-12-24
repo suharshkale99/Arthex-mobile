@@ -16,16 +16,18 @@ import org.json.*;
 public final class ResearchHubActivity extends Activity {
  private final ExecutorService worker=Executors.newSingleThreadExecutor();
  private TextView output;private EditText filter;private Button importCsv;private boolean busy;
- private LinearLayout panel;
- private void action(String text,Runnable fn){Button b=new Button(this);b.setAllCaps(false);b.setText(text);panel.addView(b);b.setOnClickListener(v->fn.run());}
+ private LinearLayout panel,root,events;
+ private int dp(int x){return (int)(getResources().getDisplayMetrics().density*x+.5f);}
+ private void action(String text,Runnable fn){Button b=new Button(this);b.setAllCaps(false);b.setText(text);b.setTextColor(MainActivity.INK);android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();bg.setColor(MainActivity.PANEL);bg.setCornerRadius(dp(12));b.setBackground(bg);b.setMinHeight(dp(48));LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));panel.addView(b,lp);b.setOnClickListener(v->fn.run());}
  private TextView label(String text,int size,int color){TextView t=new TextView(this);t.setText(text);t.setTextColor(color);t.setTextSize(size);panel.addView(t);return t;}
  interface Job{String run()throws Exception;}
  private void work(Job task){if(busy)return;busy=true;output.setText("Loading…");worker.submit(()->{String msg;try{msg=task.run();}catch(Exception e){msg="Research unavailable: "+e.getClass().getSimpleName()+". Existing data retained.";}String result=msg;runOnUiThread(()->{busy=false;if(!isFinishing()&&!isDestroyed())output.setText(result);});});}
- @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);ScrollView scroll=new ScrollView(this);panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(24,24,24,24);panel.setBackgroundColor(MainActivity.BG);scroll.addView(panel);setContentView(scroll);
-  label("Research & performance",24,MainActivity.INK);label("Private research • paper only",13,MainActivity.TEAL);
-  action("Remote AI review",()->startActivity(new Intent(this,RemoteReviewActivity.class)));
+ @Override public void onCreate(Bundle b){super.onCreate(b);getWindow().setFlags(WindowManager.LayoutParams.FLAG_SECURE,WindowManager.LayoutParams.FLAG_SECURE);ScrollView scroll=new ScrollView(this);panel=new LinearLayout(this);panel.setOrientation(1);panel.setPadding(dp(16),dp(16),dp(16),dp(16));panel.setBackgroundColor(MainActivity.BG);scroll.addView(panel);setContentView(scroll);
+  action("‹ Settings",this::finish);label("Research & performance",24,MainActivity.INK);label("Private research • paper only",13,MainActivity.TEAL);
+  label("Performance",18,MainActivity.INK);
   action("Paper performance report",()->work(()->PerformanceReport.report(this)));
   action("Observed missed movers",()->work(()->{try(OpportunityAudit a=new OpportunityAudit(this)){return a.report();}}));
+  label("Agent research",18,MainActivity.INK);
   action("Agent coverage & evidence",()->work(()->ResearchExports.agents(this).toString(2)));
   action("Early gap research",()->work(()->{
    JSONObject snapshot=new ScanStore(this).load();if(snapshot==null)return "No saved scan";
@@ -36,13 +38,16 @@ public final class ResearchHubActivity extends Activity {
    }
    return text.append("\n\nFull entry gates remain unchanged.").toString();
   }));
+  action("AI research sync",()->startActivity(new Intent(this,RemoteReviewActivity.class)));
+  root=panel;action("Calendar & board meetings",()->events.setVisibility(events.getVisibility()==android.view.View.VISIBLE?android.view.View.GONE:android.view.View.VISIBLE));
+  events=new LinearLayout(this);events.setOrientation(1);root.addView(events);events.setVisibility(android.view.View.GONE);panel=events;
   label("Board meetings & results",20,MainActivity.INK);label("Import the NSE board-meetings CSV. Generic meetings are not confirmed earnings dates.",13,MainActivity.MUTED);
   action("Open official NSE calendar",()->{try{startActivity(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(EventCalendar.SOURCE)));}catch(Exception e){output.setText("Browser unavailable.");}});
   importCsv=new Button(this);importCsv.setAllCaps(false);importCsv.setText("Import official CSV");panel.addView(importCsv);
   importCsv.setOnClickListener(v->{if(busy)return;Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,60);});
   filter=new EditText(this);filter.setSingleLine(true);filter.setHint("Search symbol or company");filter.setTextColor(MainActivity.INK);filter.setHintTextColor(MainActivity.MUTED);panel.addView(filter);
   action("Show upcoming meetings",()->{String query=filter.getText().toString();work(()->calendar(query));});
-  output=label("Choose a report or import a calendar.",14,MainActivity.INK);output.setTextIsSelectable(true);
+  panel=root;output=label("Choose a report or import a calendar.",14,MainActivity.INK);output.setTextIsSelectable(true);
  }
  private String calendar(String query)throws Exception{
   JSONObject data=new EventStore(this).load();long imported=data.optLong("imported_ms");if(imported==0)return "No calendar was imported. Open the official NSE page and download its CSV.";
