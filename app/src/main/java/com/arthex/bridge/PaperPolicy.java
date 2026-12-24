@@ -5,7 +5,7 @@ final class PaperPolicy {
  static final double CAPITAL=20000,MAX_RISK=6000,STOP=.35,TARGET=.20,RESERVE=200,MAX_SPREAD=3;
  static final ZoneId IST=ZoneId.of("Asia/Kolkata");
  static final long MAX_AGE=60000;
- static boolean fresh(long ts,long now){return ts>0&&ts<=now+5000&&now-ts<=MAX_AGE;}
+ static boolean fresh(long ts,long now){return ts>0&&ts<=now&&now-ts<=MAX_AGE;}
  static boolean entryWindow(long now,long start,long end,boolean verifiedOpen){
   LocalTime t=Instant.ofEpochMilli(now).atZone(IST).toLocalTime();
   return verifiedOpen&&start>0&&end>start&&now>=start&&now<end-300000&&!t.isBefore(LocalTime.of(9,30))&&t.isBefore(LocalTime.of(14,30));
@@ -40,3 +40,4 @@ final class PaperPolicy {
   return (exitBid-p.ask)*p.lot-actualCosts;
  }
 }
+
